@@ -385,13 +385,15 @@ static UIColor* PBronze(CGFloat a) { return [UIColor colorWithRed:0.753 green:0.
     }
 
     // Chevron right on navigation/action tiles matching Zetta drill tiles
-    if (icon.length && @available(iOS 13.0, *)) {
-        UIImageView* chev = [[UIImageView alloc] initWithFrame:CGRectMake(innerW - 21.0, 10.0, 14.0, 14.0)];
-        chev.contentMode = UIViewContentModeScaleAspectFit;
-        chev.image = [UIImage systemImageNamed:@"chevron.right"];
-        chev.tintColor = PGold(0.75);
-        chev.userInteractionEnabled = NO;
-        [btn addSubview:chev];
+    if (icon.length) {
+        if (@available(iOS 13.0, *)) {
+            UIImageView* chev = [[UIImageView alloc] initWithFrame:CGRectMake(innerW - 21.0, 10.0, 14.0, 14.0)];
+            chev.contentMode = UIViewContentModeScaleAspectFit;
+            chev.image = [UIImage systemImageNamed:@"chevron.right"];
+            chev.tintColor = PGold(0.75);
+            chev.userInteractionEnabled = NO;
+            [btn addSubview:chev];
+        }
     }
 
     [btn addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
