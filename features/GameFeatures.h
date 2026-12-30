@@ -3,6 +3,7 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import "PoseidonMemory.h"
+#include <vector>
 
 @interface FNFlightRecorder : NSObject
 - (void)tick:(NSTimer*)timer;
