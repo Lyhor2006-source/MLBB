@@ -32,9 +32,21 @@ void InstallAllBypasses(uintptr_t selfImageBase, uintptr_t selfImageEnd);
 
 - (void)installWhenReady {
     if (_window) return;
-    UIWindow* gameWin = [UIApplication sharedApplication].keyWindow;
-    if (!gameWin && [UIApplication sharedApplication].windows.count > 0) {
-        gameWin = [UIApplication sharedApplication].windows.firstObject;
+    UIWindow* gameWin = nil;
+    UIWindowScene* gameScene = nil;
+    if (@available(iOS 13.0, *)) {
+        for (UIScene* scene in [UIApplication sharedApplication].connectedScenes) {
+            if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+            UIWindowScene* ws = (UIWindowScene*)scene;
+            for (UIWindow* w in ws.windows) {
+                if (w.isKeyWindow || !gameWin) {
+                    gameWin = w;
+                    gameScene = ws;
+                    if (w.isKeyWindow) break;
+                }
+            }
+            if (gameWin.isKeyWindow) break;
+        }
     }
     if (!gameWin) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -43,8 +55,15 @@ void InstallAllBypasses(uintptr_t selfImageBase, uintptr_t selfImageEnd);
         return;
     }
 
-    CGRect bounds = [UIScreen mainScreen].bounds;
-    _window = [[OverlayPassthroughWindow alloc] initWithFrame:bounds];
+    CGRect bounds = gameWin.bounds;
+    if (@available(iOS 13.0, *)) {
+        _window = gameScene
+            ? [[OverlayPassthroughWindow alloc] initWithWindowScene:gameScene]
+            : [[OverlayPassthroughWindow alloc] initWithFrame:bounds];
+    } else {
+        _window = [[OverlayPassthroughWindow alloc] initWithFrame:bounds];
+    }
+    _window.frame = bounds;
     _window.windowLevel = UIWindowLevelStatusBar + 100.0;
     _vc = [OverlayRotateController new];
     _vc.view.backgroundColor = [UIColor clearColor];

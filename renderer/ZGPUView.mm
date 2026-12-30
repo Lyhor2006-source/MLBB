@@ -51,7 +51,6 @@ fragment half4 ztex_fs_circle(TOut in [[stage_in]], texture2d<half> tex [[textur
     NSMutableDictionary* _texCache;
     NSMutableDictionary* _imgCache;
     NSMutableArray* _solidBufs;
-    uint32_t _bufSlot;
     BOOL _drewLast;
     float _w;
     float _h;

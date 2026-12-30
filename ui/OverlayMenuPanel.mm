@@ -31,14 +31,11 @@ namespace Poseidon { namespace AntiCheat { NSArray<NSString*>* TerminalLogs(); }
 
     // Header & status badges
     UIView* _logoBadge;
-    CALayer* _logoHalo;
     UILabel* _headerStatus;
-    UILabel* _fpsReadout;
 
     // Hero roster search/profile controls
     UITextField* _heroSearch;
     UILabel* _heroComboLbl;
-    UIButton* _heroSelectedBtn;
     NSMutableArray<UIButton*>* _heroGridButtons;
 
     // Live style preview
@@ -466,10 +463,9 @@ namespace Poseidon { namespace AntiCheat { NSArray<NSString*>* TerminalLogs(); }
     CGFloat y = 6.0;
     for (int i = 0; i < _pageCount; ++i) {
         UIButton* b = [UIButton buttonWithType:UIButtonTypeSystem];
-        b.frame = CGRectMake(6, y, _tabSidebar.bounds.size.width - 8, 30);
+        b.frame = CGRectMake(14, y, _tabSidebar.bounds.size.width - 16, 30);
         b.tag = i;
         b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-        b.titleEdgeInsets = UIEdgeInsetsMake(0, 8, 0, 4);
         b.titleLabel.font = [UIFont boldSystemFontOfSize:10.5];
         [b setTitle:_pageName[i] forState:UIControlStateNormal];
         [b setTitleColor:[UIColor colorWithWhite:0.75 alpha:1.0] forState:UIControlStateNormal];

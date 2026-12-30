@@ -41,8 +41,6 @@
     UIButton* _lancelotDashFab;
     UIButton* _kaditaFlkFab;
     UIButton* _crFab;
-    UIButton* _jdRoamBtn;
-    UIButton* _jdHealBtn;
     UILabel* _fpsBadge;
     CADisplayLink* _displayLink;
     CFTimeInterval _fpsStamp;
