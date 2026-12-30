@@ -1,0 +1,37 @@
+name: Build PoseidonMod
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Theos & iOS SDK
+        run: |
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          mkdir -p "$HOME/theos/sdks"
+          SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path)"
+          cp -R "$SDK_PATH" "$HOME/theos/sdks/$(basename "$SDK_PATH")"
+
+      - name: Build PoseidonMod (arm64)
+        env:
+          THEOS: ${{ env.HOME }}/theos
+        run: |
+          make package THEOS="$HOME/theos" FINALPACKAGE=1 || make THEOS="$HOME/theos"
+
+      - name: Collect build artifacts
+        run: |
+          mkdir -p dist
+          find .theos packages -maxdepth 4 -type f \( -name "*.deb" -o -name "*.dylib" \) -exec cp {} dist/ \; || true
+          ls -la dist
+
+      - name: Upload PoseidonMod build
+        uses: actions/upload-artifact@v4
+        with:
+          name: PoseidonMod-arm64
+          path: dist/

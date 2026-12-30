@@ -1,0 +1,8 @@
+Package: com.0xposeidon.mlbb
+Name: 0xposeidon (PoseidonMod)
+Version: 2.2.38
+Architecture: iphoneos-arm64
+Description: Reconstructed Objective-C++ / Metal overlay menu and MLBB module source from ZETT.ipa
+Author: 0xposeidon
+Section: Tweaks
+Depends: mobilesubstrate
