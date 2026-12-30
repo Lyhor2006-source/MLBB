@@ -3,6 +3,8 @@
 #import "PoseidonConfig.h"
 #import "PoseidonMemory.h"
 #import "GameFeatures.h"
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 @implementation AimbotOverlayView
@@ -45,6 +47,7 @@
     CADisplayLink* _displayLink;
     CFTimeInterval _fpsStamp;
     int _frameCount;
+    int _lastAppliedFps;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -118,6 +121,131 @@
     _crFab.hidden = YES;
 }
 
+static void ColorToRGBA(UIColor* col, float& r, float& g, float& b, float& a) {
+    CGFloat cr = 1, cg = 0.24, cb = 0.28, ca = 1;
+    if (col) [col getRed:&cr green:&cg blue:&cb alpha:&ca];
+    r = (float)cr; g = (float)cg; b = (float)cb; a = (float)ca;
+}
+
+- (void)drawESPPlayers:(const std::vector<Poseidon::EntitySnapshot>&)players
+           localPlayer:(const Poseidon::EntitySnapshot&)local
+                camera:(uintptr_t)cam
+               screenW:(float)sw
+               screenH:(float)sh
+                scaleX:(float)sx
+                scaleY:(float)sy {
+    const Poseidon::Settings& s = Poseidon::Settings::Shared();
+    if (!local.valid || !cam) return;
+
+    Poseidon::Vec3 localScr{};
+    bool hasLocalScr = Poseidon::Il2Cpp::WorldToScreen(cam, local.worldPos, localScr);
+    float lx = sw * 0.5f, ly = sh * 0.5f;
+    if (hasLocalScr) {
+        lx = localScr.x / sx;
+        ly = sh - (localScr.y / sy);
+    }
+
+    float er, eg, eb, ea; ColorToRGBA(s.ColorForSwatch(s.enemyColorIdx), er, eg, eb, ea);
+    float ar, ag, ab, aa; ColorToRGBA(s.ColorForSwatch(s.allyColorIdx), ar, ag, ab, aa);
+
+    for (const auto& p : players) {
+        if (!p.valid || p.isDead || p.guid == local.guid) continue;
+        bool isTeammate = (local.campType != 0 && p.campType == local.campType);
+        if (isTeammate && !s.teammateBoxes && !s.radarTeammates) continue;
+
+        Poseidon::Vec3 foot{}, head{};
+        Poseidon::Vec3 headWorld = { p.worldPos.x, p.worldPos.y + 2.2f, p.worldPos.z };
+        if (!Poseidon::Il2Cpp::WorldToScreen(cam, p.worldPos, foot)) continue;
+        bool hasHead = Poseidon::Il2Cpp::WorldToScreen(cam, headWorld, head);
+
+        float fx = foot.x / sx;
+        float fy = sh - (foot.y / sy);
+        float hy = hasHead ? (sh - (head.y / sy)) : (fy - 44.0f);
+        float boxH = std::max(26.0f, std::min(120.0f, fabsf(fy - hy)));
+        float boxW = boxH * 0.58f;
+        float bx = fx - boxW * 0.5f;
+        float by = fy - boxH;
+
+        float r = isTeammate ? ar : er;
+        float g = isTeammate ? ag : eg;
+        float b = isTeammate ? ab : eb;
+
+        // ESP Line: green if in sight, red if hidden in fog/bush, blue for teammates
+        if (s.espLines && !isTeammate) {
+            if (p.isVisibleInSight) [_gpuView line:lx y0:ly x1:fx y1:fy t:1.2f r:0.20f g:0.95f b:0.45f a:0.85f];
+            else [_gpuView line:lx y0:ly x1:fx y1:fy t:1.2f r:1.0f g:0.22f b:0.25f a:0.85f];
+        } else if (s.espLines && isTeammate) {
+            [_gpuView line:lx y0:ly x1:fx y1:fy t:1.0f r:0.25f g:0.70f b:1.0f a:0.65f];
+        }
+
+        if ((isTeammate && s.teammateBoxes) || (!isTeammate && s.enemyBoxes)) {
+            [_gpuView frame:bx y:by w:boxW h:boxH t:s.boxThickness r:r g:g b:b a:0.92f];
+        }
+
+        if (s.hpBars && p.hpMax > 0) {
+            float hpPct = std::max(0.0f, std::min(1.0f, (float)p.hp / (float)p.hpMax));
+            float bw = boxW * (s.hpBarW / 100.0f);
+            float bh = std::max(2.5f, s.hpBarH);
+            float barX = fx - bw * 0.5f;
+            float barY = by - bh - 4.0f;
+            [_gpuView rect:barX - 1 y:barY - 1 w:bw + 2 h:bh + 2 r:0 g:0 b:0 a:0.65f];
+            [_gpuView rect:barX y:barY w:bw * hpPct h:bh r:(1.0f - hpPct) g:hpPct b:0.22f a:0.95f];
+        }
+
+        if ((s.heroNames || s.distanceText) && !s.streamerMode) {
+            float dx = p.worldPos.x - local.worldPos.x;
+            float dz = p.worldPos.z - local.worldPos.z;
+            float dist = std::sqrt(dx * dx + dz * dz);
+            NSString* label = s.distanceText
+                ? [NSString stringWithFormat:@"%s %.0fm", p.heroName, dist]
+                : [NSString stringWithUTF8String:p.heroName];
+            [_gpuView textAt:label x:fx y:by - 20.0f size:s.nameFont bold:YES anchor:1 r:r g:g b:b a:1.0f];
+        }
+
+        // Skill Cooldowns under box
+        if (!isTeammate && s.skillCooldowns && !p.cooldowns.empty()) {
+            float cx = fx - ((float)p.cooldowns.size() * 14.0f) * 0.5f;
+            for (const auto& cd : p.cooldowns) {
+                if (cd.active) {
+                    NSString* txt = [NSString stringWithFormat:@"%.0f", cd.remainingSec];
+                    [_gpuView rect:cx y:fy + 2 w:13 h:13 r:0.9f g:0.15f b:0.15f a:0.85f];
+                    if (s.cdCountdownNumbers) {
+                        [_gpuView textAt:txt x:cx + 6.5f y:fy + 2 size:9.0f bold:YES anchor:1 r:1 g:1 b:1 a:1];
+                    }
+                } else {
+                    [_gpuView rect:cx y:fy + 2 w:13 h:13 r:0.15f g:0.88f b:0.35f a:0.85f];
+                }
+                cx += 15.0f;
+            }
+        }
+    }
+}
+
+- (void)drawMonsters:(const std::vector<Poseidon::EntitySnapshot>&)monsters
+              camera:(uintptr_t)cam
+             screenW:(float)sw
+             screenH:(float)sh
+              scaleX:(float)sx
+              scaleY:(float)sy {
+    const Poseidon::Settings& s = Poseidon::Settings::Shared();
+    if (!s.monstersShow || !cam) return;
+
+    for (const auto& m : monsters) {
+        if (!m.valid || m.isDead) continue;
+        if (!s.monstersThroughFog && !m.isVisibleInSight) continue;
+        Poseidon::Vec3 scr{};
+        if (!Poseidon::Il2Cpp::WorldToScreen(cam, m.worldPos, scr)) continue;
+        float mx = scr.x / sx;
+        float my = sh - (scr.y / sy);
+
+        if (s.monsterHp && m.hpMax > 0) {
+            float pct = std::max(0.0f, std::min(1.0f, (float)m.hp / (float)m.hpMax));
+            [_gpuView rect:mx - 18 y:my - 6 w:36 h:4 r:0 g:0 b:0 a:0.7f];
+            [_gpuView rect:mx - 17 y:my - 5 w:34 * pct h:2.5f r:1.0f g:0.75f b:0.20f a:0.95f];
+        }
+    }
+}
+
 - (void)render:(CADisplayLink*)link {
     Poseidon::Settings& s = Poseidon::Settings::Shared();
     ++_frameCount;
@@ -127,6 +255,10 @@
         _fpsBadge.hidden = !s.showFpsCounter;
         if (s.showFpsCounter) {
             _fpsBadge.text = [NSString stringWithFormat:@"%d FPS", fps];
+        }
+        if (s.forceHighFps && _lastAppliedFps != s.fpsTarget) {
+            Poseidon::Il2Cpp::SetTargetFrameRate(s.fpsTarget);
+            _lastAppliedFps = s.fpsTarget;
         }
         _fpsStamp = now;
         _frameCount = 0;
@@ -140,7 +272,7 @@
     _kaditaFlkFab.hidden = !(s.kaditaFlicker && s.currentHeroId == 75);
     _crFab.hidden = !(s.crFabOn && s.currentHeroId == 17);
 
-    if (s.gates.maintenance || (!s.espMaster && !s.radarOn)) {
+    if (s.gates.maintenance || (!s.espMaster && !s.radarOn && !s.aimbotOn && !s.droneView)) {
         if ([_gpuView ready]) {
             [_gpuView beginW:self.bounds.size.width h:self.bounds.size.height];
             [_gpuView endFrame];
@@ -148,15 +280,38 @@
         return;
     }
 
-    std::vector<Poseidon::EntitySnapshot> entities;
+    std::vector<Poseidon::EntitySnapshot> players;
+    std::vector<Poseidon::EntitySnapshot> monsters;
     Poseidon::EntitySnapshot localPlayer{};
     uintptr_t cam = Poseidon::Il2Cpp::GetMainCamera();
-    Poseidon::Features::TickAll(cam, entities, localPlayer);
+    Poseidon::Il2Cpp::ScanBattleEntities(players, monsters, localPlayer);
+    Poseidon::Features::TickAll(cam, players, localPlayer);
 
     if (s.gates.gpuEspEnabled && [_gpuView ready]) {
-        [_gpuView beginW:self.bounds.size.width h:self.bounds.size.height];
+        float sw = (float)self.bounds.size.width;
+        float sh = (float)self.bounds.size.height;
+        int pw = cam ? Poseidon::Il2Cpp::GetCameraPixelWidth(cam) : 0;
+        int ph = cam ? Poseidon::Il2Cpp::GetCameraPixelHeight(cam) : 0;
+        float sx = (pw > 0 && sw > 0) ? ((float)pw / sw) : (float)[UIScreen mainScreen].scale;
+        float sy = (ph > 0 && sh > 0) ? ((float)ph / sh) : (float)[UIScreen mainScreen].scale;
+
+        [_gpuView beginW:sw h:sh];
+        if (s.espMaster && cam) {
+            [self drawESPPlayers:players localPlayer:localPlayer camera:cam screenW:sw screenH:sh scaleX:sx scaleY:sy];
+            [self drawMonsters:monsters camera:cam screenW:sw screenH:sh scaleX:sx scaleY:sy];
+        }
         if (s.radarOn) {
             [_gpuView frame:14 y:14 w:110 h:110 t:1.0 r:1.0 g:1.0 b:1.0 a:s.radarFrame ? 0.45f : 0.0f];
+            if (localPlayer.valid) {
+                for (const auto& p : players) {
+                    if (!p.valid || p.isDead || p.guid == localPlayer.guid) continue;
+                    bool mate = (localPlayer.campType != 0 && p.campType == localPlayer.campType);
+                    if (mate && !s.radarTeammates) continue;
+                    float nx = 14.0f + 55.0f + std::max(-50.0f, std::min(50.0f, (p.worldPos.x / 70.0f) * 55.0f));
+                    float ny = 14.0f + 55.0f - std::max(-50.0f, std::min(50.0f, (p.worldPos.z / 70.0f) * 55.0f));
+                    [_gpuView disc:nx y:ny radius:3.2f r:(mate ? 0.22f : 1.0f) g:(mate ? 0.72f : 0.22f) b:(mate ? 1.0f : 0.25f) a:0.95f];
+                }
+            }
         }
         [_gpuView endFrame];
     }
@@ -183,9 +338,10 @@
 - (void)dragCrFab:(UIPanGestureRecognizer*)gr { [self dragButton:gr]; }
 
 - (void)comboFabTapped:(UIButton*)b {
-    std::vector<Poseidon::EntitySnapshot> entities;
+    std::vector<Poseidon::EntitySnapshot> players, monsters;
     Poseidon::EntitySnapshot local{};
-    Poseidon::Features::TriggerComboForCurrentHero(entities, local);
+    Poseidon::Il2Cpp::ScanBattleEntities(players, monsters, local);
+    Poseidon::Features::TriggerComboForCurrentHero(players, local);
 }
 
 - (void)gusionSmartFabTapped:(UIButton*)b {}

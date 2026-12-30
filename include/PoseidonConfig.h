@@ -7,7 +7,7 @@
 
 namespace Poseidon {
 
-// 15 active feature gates + maintenance flag (matches payload 0x2706c0..0x2706cf)
+// 15 active feature gates + maintenance flag
 struct FeatureFlags {
     bool espEnabled = true;
     bool comboEnabled = true;
@@ -29,16 +29,47 @@ struct FeatureFlags {
 
 // Verified IL2CPP field offsets extracted from UnityFramework (build 2.2.38.12581)
 struct FieldOffsets {
-    uint64_t guid = 0x1A0;          // ShowEntity.m_uGuid
-    uint64_t entityId = 0x1A4;      // ShowEntity.m_ID
-    uint64_t bornPos = 0x308;       // ShowEntity.bornPosVec3
-    uint64_t logicFighter = 0x3D8;  // ShowEntity._logicFighter
-    uint64_t heroCfg = 0x908;       // ShowPlayer.m_Config
-    uint64_t originHeroId = 0x910;  // ShowPlayer.m_iOriginHeroId
-    uint64_t heroName = 0x930;      // ShowPlayer.m_HeroName
-    uint64_t skillComp = 0xF8;      // ShowEntity.m_SkillComp
-    uint64_t lastTargetId = 0x838;  // LogicFighter.m_LastTargetId
-    uint64_t cooldownComp = 0x110;  // ShowEntity.m_ShowCoolDownComp
+    // BattleManager
+    uint64_t bmLocalPlayerShow = 0x50;   // BattleManager.m_LocalPlayerShow
+    uint64_t bmShowPlayers = 0x78;       // BattleManager.m_ShowPlayers (List<ShowPlayer>)
+    uint64_t bmShowMonsters = 0x80;      // BattleManager.m_ShowMonsters (List<ShowMonster>)
+
+    // ShowEntity (base of ShowPlayer & ShowMonster)
+    uint64_t isPlayer = 0x93;            // ShowEntity.IsPlayer
+    uint64_t isMonster = 0x9F;           // ShowEntity.IsMonster
+    uint64_t isDead = 0xD5;              // ShowEntity.m_bDeath
+    uint64_t campType = 0xE0;            // ShowEntity.m_EntityCampType
+    uint64_t skillComp = 0xF8;           // ShowEntity.m_SkillComp
+    uint64_t cooldownComp = 0x110;       // ShowEntity.m_ShowCoolDownComp
+    uint64_t guid = 0x1A0;               // ShowEntity.m_uGuid
+    uint64_t entityId = 0x1A4;           // ShowEntity.m_ID
+    uint64_t hp = 0x1BC;                 // ShowEntity.m_Hp
+    uint64_t hpMax = 0x1C0;              // ShowEntity.m_HpMax
+    uint64_t isSelf = 0x260;             // ShowEntity.m_bSelf
+    uint64_t cachePos = 0x2A4;           // ShowEntity.m_vCachePosition
+    uint64_t unityCachePos = 0x2B0;      // ShowEntity.m_vUnityCachePosition
+    uint64_t bornPos = 0x308;            // ShowEntity.bornPosVec3
+    uint64_t entityObjPos = 0x320;       // ShowEntity.m_EntityObjPos
+    uint64_t canSight = 0x362;           // ShowEntity.canSight
+    uint64_t logicFighter = 0x3D8;       // ShowEntity._logicFighter
+
+    // ShowPlayer
+    uint64_t heroCfg = 0x908;            // ShowPlayer.m_Config
+    uint64_t originHeroId = 0x910;       // ShowPlayer.m_iOriginHeroId
+    uint64_t heroName = 0x930;           // ShowPlayer.m_HeroName
+
+    // ShowMonster
+    uint64_t monsterType = 0x908;        // ShowMonster.m_MonsterType
+    uint64_t monsterSynDead = 0x90C;     // ShowMonster.m_bSynDeadStatus
+
+    // LogicFighter & ShowCoolDownComp / CoolDownData
+    uint64_t lastTargetId = 0x838;       // LogicFighter.m_LastTargetId
+    uint64_t cdDict = 0x18;              // Battle.ShowCoolDownComp._dicCD
+    uint64_t cdSpellId = 0x10;           // Battle.CoolDownData.iSpellID
+    uint64_t cdCoolTime = 0x14;          // Battle.CoolDownData.uiCoolTime
+    uint64_t cdMaxTime = 0x18;           // Battle.CoolDownData.originalMaxCdTime
+    uint64_t cdStartTime = 0x1C;         // Battle.CoolDownData.uiStartTime
+    uint64_t cdIsActive = 0x20;          // Battle.CoolDownData.m_isCoolDown
 };
 
 enum class AimTargetPriority : int {
@@ -67,9 +98,7 @@ enum class MenuLanguage : int {
     Khmer = 3
 };
 
-// Persistent menu/feature configuration (backed by NSUserDefaults + per-hero profiles)
 struct Settings {
-    // Master state (always active offline)
     bool licenseOk = true;
     bool configOk = true;
     int configVersion = 1;
@@ -77,7 +106,7 @@ struct Settings {
     FieldOffsets offsets;
 
     // Vision / ESP
-    bool espMaster = false;
+    bool espMaster = true;
     bool enemyBoxes = true;
     bool teammateBoxes = false;
     bool heroNames = true;
@@ -157,7 +186,7 @@ struct Settings {
     bool aimLead = true;
     float aimLeadMul = 1.0f;
     bool skillshotAimOn = false;
-    int skillshotHero = 0; // 0 = Franco, 1 = Selena
+    int skillshotHero = 0;
     bool hookRememberDodgers = false;
     float hookRange = 14.0f;
     float hookSpeed = 16.0f;
@@ -229,7 +258,7 @@ struct Settings {
     // System
     MenuLanguage language = MenuLanguage::English;
     bool forceHighFps = false;
-    int fpsTarget = 60; // 60 / 90 / 120
+    int fpsTarget = 60;
     bool showFpsCounter = false;
     bool lightRepaint = false;
     bool streamerMode = false;

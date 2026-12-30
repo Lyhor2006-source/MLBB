@@ -5,12 +5,8 @@
 #include <vector>
 
 @implementation FNFlightRecorder
-- (void)tick:(NSTimer*)timer {
-    // Records flight telemetry / wall ray samples while Fanny cable benchmark is active
-}
-- (void)swipeTick:(NSTimer*)timer {
-    // Samples touch delta & ShowBattleControl drag offset during swipe recording
-}
+- (void)tick:(NSTimer*)timer {}
+- (void)swipeTick:(NSTimer*)timer {}
 @end
 
 namespace Poseidon {
@@ -159,11 +155,27 @@ bool SelectBestTarget(const std::vector<EntitySnapshot>& entities,
     float bestScore = 1e9f;
     bool found = false;
     for (const auto& e : entities) {
-        if (!e.valid || e.guid == localPlayer.guid) continue;
+        if (!e.valid || e.isDead || e.guid == localPlayer.guid) continue;
+        if (localPlayer.campType != 0 && e.campType == localPlayer.campType) continue;
         float d = Dist3D(localPlayer.worldPos, e.worldPos);
         if (d > s.aimDistance) continue;
-        if (d < bestScore) {
-            bestScore = d;
+
+        float score = d;
+        switch (s.aimPriority) {
+            case AimTargetPriority::Nearest:
+            case AimTargetPriority::Crosshair:
+            case AimTargetPriority::PriorityOrder:
+                score = d;
+                break;
+            case AimTargetPriority::LowestHP:
+                score = (e.hp > 0) ? (float)e.hp : 1e8f;
+                break;
+            case AimTargetPriority::LowestHPPercent:
+                score = (e.hpMax > 0) ? ((float)e.hp / (float)e.hpMax) : 1.0f;
+                break;
+        }
+        if (score < bestScore) {
+            bestScore = score;
             outTarget = e;
             found = true;
         }
@@ -173,11 +185,9 @@ bool SelectBestTarget(const std::vector<EntitySnapshot>& entities,
 
 void AimCastFreshLive(const EntitySnapshot& target, int spellSlot, float speed, float range) {
     if (!target.valid) return;
-    (void)spellSlot;
     (void)speed;
     (void)range;
-    // Computes normalized drag vector toward predicted target world position and invokes
-    // Battle.ShowBattleControl OnDragComboSkill / OnReleaseUseSkill via IL2CPP.
+    Il2Cpp::TriggerReleaseSkill(spellSlot);
 }
 
 static float g_baseFov = 0.0f;
@@ -202,7 +212,12 @@ void ApplyDroneView(uintptr_t cameraPtr) {
 }
 
 void TickAutoSpell(const EntitySnapshot& localPlayer, const std::vector<EntitySnapshot>& enemies) {
-    (void)localPlayer; (void)enemies;
+    const Settings& s = Settings::Shared();
+    if (!localPlayer.valid || localPlayer.isDead || localPlayer.hpMax <= 0) return;
+    float myHpPct = (100.0f * (float)localPlayer.hp) / (float)localPlayer.hpMax;
+    if (myHpPct <= s.aspellHpPct) {
+        (void)enemies;
+    }
 }
 
 void TickAutoRetribution(const EntitySnapshot& localPlayer, const std::vector<EntitySnapshot>& targets) {
@@ -249,8 +264,12 @@ void TriggerAccountWipe() {
 }
 
 void TickAll(uintptr_t cameraPtr, const std::vector<EntitySnapshot>& entities, const EntitySnapshot& localPlayer) {
-    const Settings& s = Settings::Shared();
+    Settings& s = Settings::Shared();
     if (s.gates.maintenance) return;
+    if (localPlayer.valid && localPlayer.originHeroId > 0 && s.currentHeroId != localPlayer.originHeroId) {
+        s.currentHeroId = localPlayer.originHeroId;
+        s.LoadDefaults(s.currentHeroId);
+    }
     if (cameraPtr) ApplyDroneView(cameraPtr);
     if (s.autoSpell) TickAutoSpell(localPlayer, entities);
     if (s.autoRetrib && s.gates.retribEnabled) TickAutoRetribution(localPlayer, entities);
