@@ -79,13 +79,13 @@ void InstallAllBypasses(uintptr_t selfImageBase, uintptr_t selfImageEnd);
     _rootView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [host addSubview:_rootView];
 
-    CGFloat pw = MIN(bounds.size.width - 28.0, 560.0);
-    CGFloat ph = MIN(bounds.size.height - 28.0, 340.0);
+    CGFloat pw = MIN(bounds.size.width - 24.0, 640.0);
+    CGFloat ph = MIN(bounds.size.height - 28.0, 344.0);
     _menuPanel = [[OverlayMenuPanel alloc] initWithFrame:CGRectMake((bounds.size.width - pw) * 0.5, (bounds.size.height - ph) * 0.5, pw, ph)];
     _menuPanel.hidden = NO;
     [host addSubview:_menuPanel];
 
-    _togglePill = [[OverlayGestureTapView alloc] initWithFrame:CGRectMake(16, 16, 36, 36)];
+    _togglePill = [[OverlayGestureTapView alloc] initWithFrame:CGRectMake(bounds.size.width - 60.0, 64.0, 52.0, 52.0)];
     [host addSubview:_togglePill];
 
     [[NSNotificationCenter defaultCenter] addObserverForName:@"PoseidonToggleMenuNotification"

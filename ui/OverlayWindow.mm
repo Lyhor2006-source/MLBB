@@ -1,6 +1,14 @@
 #import "OverlayWindow.h"
 #include <cmath>
 
+static UIColor* ZGold(CGFloat a) {
+    return [UIColor colorWithRed:0.980 green:0.804 blue:0.392 alpha:a];
+}
+
+static UIColor* ZObsidian(CGFloat a) {
+    return [UIColor colorWithRed:0.031 green:0.027 blue:0.059 alpha:a];
+}
+
 @implementation OverlayPassthroughWindow
 - (UIView*)hitTest:(CGPoint)point withEvent:(UIEvent*)event {
     UIView* hit = [super hitTest:point withEvent:event];
@@ -58,6 +66,30 @@
     BOOL _dragged;
 }
 
+- (instancetype)initWithFrame:(CGRect)frame {
+    if ((self = [super initWithFrame:frame])) {
+        self.opaque = NO;
+        self.backgroundColor = [UIColor clearColor];
+        self.layer.cornerRadius = frame.size.width * 0.5;
+        UIPanGestureRecognizer* pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(dragBubble:)];
+        [self addGestureRecognizer:pan];
+    }
+    return self;
+}
+
+- (void)dragBubble:(UIPanGestureRecognizer*)gr {
+    UIView* sv = self.superview;
+    if (!sv) return;
+    CGPoint d = [gr translationInView:sv];
+    CGPoint nc = CGPointMake(self.center.x + d.x, self.center.y + d.y);
+    CGFloat hw = self.bounds.size.width * 0.5 + 4.0;
+    CGFloat hh = self.bounds.size.height * 0.5 + 4.0;
+    nc.x = MAX(hw, MIN(sv.bounds.size.width - hw, nc.x));
+    nc.y = MAX(hh, MIN(sv.bounds.size.height - hh, nc.y));
+    self.center = nc;
+    [gr setTranslation:CGPointZero inView:sv];
+}
+
 - (UIView*)hitTest:(CGPoint)point withEvent:(UIEvent*)event {
     return CGRectContainsPoint(self.bounds, point) ? self : nil;
 }
@@ -88,9 +120,35 @@
 - (void)drawRect:(CGRect)rect {
     CGContextRef ctx = UIGraphicsGetCurrentContext();
     if (!ctx) return;
-    [[UIColor colorWithRed:0.14 green:0.78 blue:1.0 alpha:0.18] setFill];
-    UIBezierPath* p = [UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:rect.size.height * 0.5];
-    [p fill];
+
+    CGRect circle = CGRectInset(rect, 3.0, 3.0);
+    // Warm gold outer glow
+    CGContextSaveGState(ctx);
+    CGContextSetShadowWithColor(ctx, CGSizeZero, 6.0, [ZGold(0.55) CGColor]);
+    [ZObsidian(0.95) setFill];
+    CGContextFillEllipseInRect(ctx, circle);
+    CGContextRestoreGState(ctx);
+
+    // Metallic gold ring
+    [ZGold(0.88) setStroke];
+    CGContextSetLineWidth(ctx, 1.5);
+    CGContextStrokeEllipseInRect(ctx, circle);
+
+    // Subtle inner highlight ring
+    [[UIColor colorWithRed:1.0 green:0.941 blue:0.753 alpha:0.24] setStroke];
+    CGContextSetLineWidth(ctx, 0.8);
+    CGContextStrokeEllipseInRect(ctx, CGRectInset(circle, 2.5, 2.5));
+
+    // Centered emblem mark (trident / geometric P crest in gold)
+    NSDictionary* attrs = @{
+        NSFontAttributeName: [UIFont boldSystemFontOfSize:19.0],
+        NSForegroundColorAttributeName: ZGold(1.0)
+    };
+    NSString* mark = @"Ψ";
+    CGSize sz = [mark sizeWithAttributes:attrs];
+    [mark drawAtPoint:CGPointMake(CGRectGetMidX(rect) - sz.width * 0.5,
+                                  CGRectGetMidY(rect) - sz.height * 0.5 - 0.5)
+       withAttributes:attrs];
 }
 @end
 
@@ -100,21 +158,41 @@
         self.userInteractionEnabled = NO;
         self.opaque = NO;
         self.backgroundColor = [UIColor clearColor];
+        self.contentMode = UIViewContentModeRedraw;
     }
     return self;
 }
 
 - (void)drawRect:(CGRect)rect {
     CGContextRef ctx = UIGraphicsGetCurrentContext();
-    if (!ctx) return;
-    CGRect r = CGRectInset(rect, 1.5, 1.5);
-    UIBezierPath* path = [UIBezierPath bezierPathWithRoundedRect:r cornerRadius:16.0];
+    if (!ctx || rect.size.width < 60.0 || rect.size.height < 60.0) return;
+
+    CGRect insetRect = CGRectInset(rect, 3.0, 3.0);
+    UIBezierPath* path = [UIBezierPath bezierPathWithRoundedRect:insetRect cornerRadius:16.0];
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    NSArray* colors = @[
+        (__bridge id)[UIColor colorWithRed:1.000 green:0.941 blue:0.753 alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:0.980 green:0.804 blue:0.408 alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:0.784 green:0.545 blue:0.224 alpha:1.0].CGColor,
+        (__bridge id)[UIColor colorWithRed:0.349 green:0.227 blue:0.094 alpha:1.0].CGColor
+    ];
+    CGFloat locs[4] = { 0.0, 0.25, 0.65, 1.0 };
+    CGGradientRef grad = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)colors, locs);
+
     CGContextSaveGState(ctx);
-    CGContextSetShadowWithColor(ctx, CGSizeZero, 8.0, [UIColor colorWithRed:0.15 green:0.82 blue:1.0 alpha:0.6].CGColor);
-    [[UIColor colorWithRed:0.20 green:0.85 blue:1.0 alpha:0.75] setStroke];
-    path.lineWidth = 1.5;
-    [path stroke];
+    CGContextSetShadowWithColor(ctx, CGSizeZero, 6.0, [ZGold(0.34) CGColor]);
+    CGContextAddPath(ctx, path.CGPath);
+    CGContextSetLineWidth(ctx, 1.4);
+    CGContextReplacePathWithStrokedPath(ctx);
+    CGContextClip(ctx);
+    CGContextDrawLinearGradient(ctx, grad,
+                                CGPointMake(0, 0),
+                                CGPointMake(rect.size.width, rect.size.height),
+                                0);
     CGContextRestoreGState(ctx);
+
+    CGGradientRelease(grad);
+    CGColorSpaceRelease(cs);
 }
 @end
 
@@ -124,6 +202,7 @@
         self.userInteractionEnabled = NO;
         self.opaque = NO;
         self.backgroundColor = [UIColor clearColor];
+        self.contentMode = UIViewContentModeRedraw;
     }
     return self;
 }
@@ -131,8 +210,26 @@
 - (void)drawRect:(CGRect)rect {
     CGContextRef ctx = UIGraphicsGetCurrentContext();
     if (!ctx) return;
-    [[UIColor colorWithRed:1.0 green:0.82 blue:0.35 alpha:0.10] setFill];
-    CGContextFillEllipseInRect(ctx, CGRectMake(rect.size.width - 60, -14, 72, 72));
+
+    // Warm gold ambient corner glow (top-right & top-left subtle highlights)
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    NSArray* colors = @[
+        (__bridge id)[UIColor colorWithRed:0.980 green:0.804 blue:0.392 alpha:0.12].CGColor,
+        (__bridge id)[UIColor colorWithRed:0.980 green:0.804 blue:0.392 alpha:0.0].CGColor
+    ];
+    CGGradientRef grad = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)colors, nullptr);
+    CGPoint center = CGPointMake(rect.size.width - 42.0, 12.0);
+    CGContextDrawRadialGradient(ctx, grad, center, 0.0, center, 130.0, 0);
+    CGGradientRelease(grad);
+    CGColorSpaceRelease(cs);
+
+    // Delicate top-right gold filigree arcs
+    CGContextSaveGState(ctx);
+    [[UIColor colorWithRed:0.980 green:0.804 blue:0.392 alpha:0.14] setStroke];
+    CGContextSetLineWidth(ctx, 0.8);
+    CGContextStrokeEllipseInRect(ctx, CGRectMake(rect.size.width - 68, -28, 76, 76));
+    CGContextStrokeEllipseInRect(ctx, CGRectMake(rect.size.width - 48, -18, 48, 48));
+    CGContextRestoreGState(ctx);
 }
 @end
 
@@ -160,12 +257,12 @@
 }
 
 - (void)drawRect:(CGRect)rect {
-    [[UIColor colorWithWhite:0.04 alpha:0.6] setFill];
+    [ZObsidian(0.85) setFill];
     [[UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:12.0] fill];
     [self drawText:@"0xPOSEIDON READY"
             center:CGPointMake(CGRectGetMidX(rect), CGRectGetMidY(rect))
               font:[UIFont boldSystemFontOfSize:13.0]
-             color:[UIColor colorWithRed:0.25 green:0.90 blue:1.0 alpha:1.0]];
+             color:ZGold(1.0)];
 }
 @end
 
@@ -176,19 +273,23 @@
     _win.windowLevel = UIWindowLevelAlert + 50;
     _card = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 260, 86)];
     _card.center = CGPointMake(CGRectGetMidX(_win.bounds), 70.0);
-    _card.backgroundColor = [UIColor colorWithRed:0.07 green:0.08 blue:0.12 alpha:0.92];
+    _card.backgroundColor = ZObsidian(0.94);
     _card.layer.cornerRadius = 12.0;
+    _card.layer.borderWidth = 1.0;
+    _card.layer.borderColor = ZGold(0.45).CGColor;
 
     _titleLbl = [[UILabel alloc] initWithFrame:CGRectMake(14, 10, 232, 20)];
     _titleLbl.font = [UIFont boldSystemFontOfSize:13.0];
-    _titleLbl.textColor = [UIColor whiteColor];
+    _titleLbl.textColor = [UIColor colorWithRed:0.984 green:0.949 blue:0.970 alpha:1.0];
 
     _detailLbl = [[UILabel alloc] initWithFrame:CGRectMake(14, 32, 232, 18)];
     _detailLbl.font = [UIFont systemFontOfSize:11.0];
-    _detailLbl.textColor = [UIColor colorWithWhite:0.80 alpha:1.0];
+    _detailLbl.textColor = [UIColor colorWithRed:0.655 green:0.612 blue:0.541 alpha:0.90];
 
     _bar = [[UIProgressView alloc] initWithFrame:CGRectMake(14, 58, 232, 4)];
+    _bar.progressTintColor = ZGold(1.0);
     _spin = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    _spin.color = ZGold(1.0);
     _spin.center = CGPointMake(238, 20);
 
     [_card addSubview:_titleLbl];
