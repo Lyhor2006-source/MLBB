@@ -82,21 +82,30 @@ static NSString* TabSFName(NSString* name) {
 
     // Hero roster + detail + section drill
     UIScrollView* _heroRoster;
+    UIView* _heroRosterBox;
+    CGFloat _heroGridStartY;
+    UILabel* _heroNoResults;
     UIScrollView* _heroDetail;
     UIView* _heroDetailContent;
     UITextField* _heroSearch;
+    UIImageView* _heroSelBadge;
     UILabel* _heroSelNameLbl;
     UILabel* _heroComboLbl;
     NSMutableArray<UIButton*>* _heroGridButtons;
+    NSMutableArray<UILabel*>* _heroGridLabels;
     UIView* _heroSecMenu;
-    UIView* _heroSecBox[8];
-    NSString* _heroSecTitle[8];
+    UIView* _heroSecMenuCard;
+    UIButton* _heroSecTile[14];
+    UIView* _heroSecBox[14];
+    NSString* _heroSecTitle[14];
     int _heroSecCount;
-    int _heroSecOpen;
 
     ZBoxPreview* _boxPreview;
+    ZBoxPreview* _hpPreview;
+    ZBoxPreview* _namePreview;
+    ZBoxPreview* _monBoxPreview;
+    ZBoxPreview* _monHpPreview;
     UILabel* _terminalLbl;
-    UIView* _terminalBox;
     NSArray<UIButton*>* _swatchRows[5];
 }
 
@@ -104,13 +113,13 @@ static NSString* TabSFName(NSString* name) {
     if ((self = [super initWithFrame:frame])) {
         _pageCount = 0;
         _curPage = 0;
-        _heroSecOpen = -1;
         for (int i = 0; i < 6; ++i) {
             _drillCount[i] = 0;
             _drillOpen[i] = -1;
         }
         _tabButtons = [NSMutableArray array];
         _heroGridButtons = [NSMutableArray array];
+        _heroGridLabels = [NSMutableArray array];
         _chipByTag = [NSMutableDictionary dictionary];
 
         self.backgroundColor = [UIColor clearColor];
@@ -222,11 +231,30 @@ static NSString* TabSFName(NSString* name) {
     _logoBadge.layer.borderColor = PBronze(0.9).CGColor;
     [_headerBar addSubview:_logoBadge];
 
-    UILabel* emblem = [[UILabel alloc] initWithFrame:_logoBadge.bounds];
-    emblem.text = @"Ψ";
-    emblem.textAlignment = NSTextAlignmentCenter;
-    emblem.font = [UIFont boldSystemFontOfSize:17.0];
-    emblem.textColor = PGold(1.0);
+    UIGraphicsImageRendererFormat* rFmt = [UIGraphicsImageRendererFormat preferredFormat];
+    rFmt.opaque = NO;
+    UIGraphicsImageRenderer* r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(32.0, 32.0) format:rFmt];
+    UIImage* badgeImg = [r imageWithActions:^(UIGraphicsImageRendererContext* ctx) {
+        UIBezierPath* crest = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(2.0, 2.0, 28.0, 28.0) cornerRadius:7.0];
+        [PGold(0.14) setFill];
+        [crest fill];
+        // Geometric Zetta-style sharp vector mark (trident/Z crest)
+        UIBezierPath* z = [UIBezierPath bezierPath];
+        [z moveToPoint:CGPointMake(9.5, 9.0)];
+        [z addLineToPoint:CGPointMake(22.5, 9.0)];
+        [z addLineToPoint:CGPointMake(10.0, 23.0)];
+        [z addLineToPoint:CGPointMake(22.5, 23.0)];
+        [z moveToPoint:CGPointMake(16.0, 6.5)];
+        [z addLineToPoint:CGPointMake(16.0, 25.5)];
+        [PGold(1.0) setStroke];
+        z.lineWidth = 2.2;
+        z.lineCapStyle = kCGLineCapRound;
+        z.lineJoinStyle = kCGLineJoinRound;
+        [z stroke];
+    }];
+    UIImageView* emblem = [[UIImageView alloc] initWithImage:badgeImg];
+    emblem.frame = _logoBadge.bounds;
+    emblem.contentMode = UIViewContentModeScaleAspectFit;
     [_logoBadge addSubview:emblem];
 
     UILabel* brand = [[UILabel alloc] initWithFrame:CGRectMake(58.0, 10.0, 180.0, 18.0)];
@@ -639,6 +667,50 @@ static NSString* TabSFName(NSString* name) {
     _gridY += 30.0;
 }
 
+- (void)cardAddSegmented:(NSArray<NSString*>*)items selected:(int)sel tag:(NSInteger)tag action:(SEL)action {
+    if (!_curBox) return;
+    [self cardFlushRow];
+    CGFloat innerW = _curBox.bounds.size.width - 20.0;
+    UISegmentedControl* seg = [[UISegmentedControl alloc] initWithItems:items];
+    seg.frame = CGRectMake(10.0, _gridY, innerW, 28.0);
+    seg.tag = tag;
+    if (sel >= 0 && sel < (int)items.count) seg.selectedSegmentIndex = sel;
+    seg.backgroundColor = PChipOffBg();
+    seg.tintColor = PGold(1.0);
+    if (@available(iOS 13.0, *)) {
+        seg.selectedSegmentTintColor = PGold(0.32);
+    }
+    CGFloat pt = (items.count >= 6) ? 9.5 : 11.0;
+    [seg setTitleTextAttributes:@{
+        NSForegroundColorAttributeName: PMuted(),
+        NSFontAttributeName: [UIFont systemFontOfSize:pt weight:UIFontWeightSemibold]
+    } forState:UIControlStateNormal];
+    [seg setTitleTextAttributes:@{
+        NSForegroundColorAttributeName: PIvory(1.0),
+        NSFontAttributeName: [UIFont systemFontOfSize:pt weight:UIFontWeightBold]
+    } forState:UIControlStateSelected];
+    seg.layer.cornerRadius = 9.0;
+    seg.clipsToBounds = YES;
+    [seg addTarget:self action:action forControlEvents:UIControlEventValueChanged];
+    [_curBox addSubview:seg];
+    _gridY += 34.0;
+}
+
+- (ZBoxPreview*)cardAddPreviewMode:(int)mode style:(int)style colorA:(int)colA colorB:(int)colB lineW:(float)lw {
+    if (!_curBox) return nil;
+    [self cardFlushRow];
+    CGFloat innerW = _curBox.bounds.size.width - 20.0;
+    ZBoxPreview* pv = [[ZBoxPreview alloc] initWithFrame:CGRectMake(10.0, _gridY, innerW, 56.0)];
+    pv.previewMode = mode;
+    pv.style = style;
+    pv.colorA = colA;
+    pv.colorB = colB;
+    pv.lineW = lw;
+    [_curBox addSubview:pv];
+    _gridY += 62.0;
+    return pv;
+}
+
 // =========================================================================
 // Build exact Zetta 6-Tab Tree + Drill-Down Subpages
 // =========================================================================
@@ -666,7 +738,6 @@ static NSString* TabSFName(NSString* name) {
     [self cardEnd];
 
     [self cardBeginCols:1];
-    _terminalBox = _curBox;
     _terminalLbl = [[UILabel alloc] initWithFrame:CGRectMake(10.0, _gridY, w - 44.0, 96.0)];
     _terminalLbl.numberOfLines = 0;
     _terminalLbl.font = [UIFont monospacedSystemFontOfSize:9.5 weight:UIFontWeightRegular];
@@ -722,9 +793,10 @@ static NSString* TabSFName(NSString* name) {
     [self cardBeginCols:1];
     [self cardAddChip:@"Skill cooldowns" icon:@"auto" on:s.skillCooldowns tag:102 action:@selector(switchChanged:)];
     [self cardAddChip:@"Countdown numbers" icon:@"settings" on:s.cdCountdownNumbers tag:210 action:@selector(switchChanged:)];
-    [self cardAddButton:(s.cdMode == Poseidon::CooldownStyle::IconRing) ? @"Style: Icon + ring timer" : @"Style: Cooldown text"
-                   icon:@"slider.horizontal.3" filled:NO tag:211 action:@selector(cdModeChanged:)];
+    [self cardAddSegmented:@[@"Icon + ring timer", @"Cooldown text"]
+                  selected:(int)s.cdMode tag:211 action:@selector(cdModeChanged:)];
     [self cardAddSlider:@"Cooldown row size" value:s.cdRowSize min:12.0f max:28.0f fmt:@"%.1f pt" tag:212 action:@selector(cdListSizeChanged:)];
+    [self cardAddNote:@"Icon + ring timer: enemy skills inside circular rings (RED cooling, GREEN ready). Cooldown text: compact text rows."];
     [self cardEnd];
     [self finishDrillForPage:pVis index:d];
 
@@ -779,36 +851,46 @@ static NSString* TabSFName(NSString* name) {
     [self cardEnd];
     [self finishDrillForPage:pVis index:d];
 
-    // VISION Drill 6: ESP style
+    // VISION Drill 6: ESP style (8 Box styles + 7 HP styles + live previews + sliders)
     d = [self beginDrillForPage:pVis title:@"ESP style" header:@"esp style"];
     [self cardBeginCols:1];
-    _boxPreview = [[ZBoxPreview alloc] initWithFrame:CGRectMake(10.0, _gridY, w - 44.0, 56.0)];
-    _boxPreview.lineW = s.boxThickness;
-    _boxPreview.colorA = s.enemyColorIdx;
-    _boxPreview.colorB = s.allyColorIdx;
-    [_curBox addSubview:_boxPreview];
-    _gridY += 62.0;
+    [self cardAddSegmented:@[@"Outline", @"Corners", @"Rounded", @"Filled", @"3D", @"Double", @"Dashed", @"Diamond"]
+                  selected:s.enemyBoxStyle tag:224 action:@selector(boxStyleChanged:)];
+    _boxPreview = [self cardAddPreviewMode:0 style:s.enemyBoxStyle colorA:s.enemyColorIdx colorB:s.allyColorIdx lineW:s.boxThickness];
+    [self cardAddSegmented:@[@"Block", @"Capsule", @"Blocks", @"Gloss", @"Line", @"Ticks", @"Hollow"]
+                  selected:s.hpBarStyle tag:225 action:@selector(hpStyleChanged:)];
+    _hpPreview = [self cardAddPreviewMode:1 style:s.hpBarStyle colorA:s.enemyColorIdx colorB:s.allyColorIdx lineW:s.boxThickness];
     [self cardAddSlider:@"Box thickness" value:s.boxThickness min:0.5f max:5.0f fmt:@"%.1f pt" tag:220 action:@selector(boxThickChanged:)];
     [self cardAddSlider:@"Bar thickness" value:s.hpBarH min:2.0f max:10.0f fmt:@"%.1f pt" tag:222 action:@selector(hpBarHChanged:)];
     [self cardAddSlider:@"Bar width" value:s.hpBarW min:60.0f max:140.0f fmt:@"%.0f%%" tag:223 action:@selector(hpBarWChanged:)];
     [self cardEnd];
     [self finishDrillForPage:pVis index:d];
 
-    // VISION Drill 7: Text & colour
+    // VISION Drill 7: Text & colour (5 Font styles + live preview + sliders + swatches)
     d = [self beginDrillForPage:pVis title:@"Text & colour" header:@"text & colour"];
     [self cardBeginCols:1];
+    [self cardAddSegmented:@[@"Bold", @"Regular", @"Heavy", @"Rounded", @"Mono"]
+                  selected:s.nameFontStyle tag:232 action:@selector(nameFontChanged:)];
+    _namePreview = [self cardAddPreviewMode:2 style:s.nameFontStyle colorA:s.enemyColorIdx colorB:s.allyColorIdx lineW:s.boxThickness];
     [self cardAddSlider:@"Text size" value:s.nameFont min:8.0f max:18.0f fmt:@"%.0f pt" tag:230 action:@selector(nameSizeChanged:)];
     [self cardAddSlider:@"Outline thickness" value:s.nameOutline min:0.0f max:3.0f fmt:@"%.1f" tag:231 action:@selector(nameOutlineChanged:)];
     [self cardAddSwatches:@"Enemy names" selected:s.enemyColorIdx slot:0 tagBase:250 action:@selector(enemyColorTapped:)];
     [self cardAddSwatches:@"Teammate names" selected:s.allyColorIdx slot:1 tagBase:260 action:@selector(allyColorTapped:)];
+    [self cardAddNote:@"First colour row: enemy names. Second row: teammate names. Monster text keeps its own fixed colour."];
     [self cardEnd];
     [self finishDrillForPage:pVis index:d];
 
-    // VISION Drill 8: Monster style
+    // VISION Drill 8: Monster style (8 Box styles + 7 HP styles + previews + swatches)
     d = [self beginDrillForPage:pVis title:@"Monster style" header:@"monster style"];
     [self cardBeginCols:1];
-    [self cardAddSwatches:@"Boss / Lord & Turtle" selected:s.monBossColorIdx slot:2 tagBase:270 action:@selector(monBossColorTapped:)];
-    [self cardAddSwatches:@"Jungle camps" selected:s.monCampColorIdx slot:3 tagBase:280 action:@selector(monCampColorTapped:)];
+    [self cardAddSegmented:@[@"Outline", @"Corners", @"Rounded", @"Filled", @"3D", @"Double", @"Dashed", @"Diamond"]
+                  selected:s.monBoxStyle tag:276 action:@selector(monBoxStyleChanged:)];
+    _monBoxPreview = [self cardAddPreviewMode:3 style:s.monBoxStyle colorA:s.monBossColorIdx colorB:s.monCampColorIdx lineW:s.boxThickness];
+    [self cardAddSegmented:@[@"Block", @"Capsule", @"Blocks", @"Gloss", @"Line", @"Ticks", @"Hollow"]
+                  selected:s.monHpStyle tag:277 action:@selector(monHpStyleChanged:)];
+    _monHpPreview = [self cardAddPreviewMode:4 style:s.monHpStyle colorA:s.monBossColorIdx colorB:s.monCampColorIdx lineW:s.boxThickness];
+    [self cardAddSwatches:@"Boss / camps" selected:s.monBossColorIdx slot:2 tagBase:270 action:@selector(monBossColorTapped:)];
+    [self cardAddSwatches:@"" selected:s.monCampColorIdx slot:3 tagBase:280 action:@selector(monCampColorTapped:)];
     [self cardEnd];
     [self finishDrillForPage:pVis index:d];
 
@@ -910,15 +992,15 @@ static NSString* TabSFName(NSString* name) {
     [self finishDrillForPage:pAuto index:d];
 
     // ---------------------------------------------------------------------
-    // PAGE 3: HEROES (Roster -> tap hero -> Hero detail with section drill)
+    // PAGE 3: HEROES (All 133 MLBB Heroes with portrait tiles + search)
     // ---------------------------------------------------------------------
     int pHero = [self startPageNamed:"HEROES" title:@"Heroes" subtitle:@"combos and tuning for every hero"];
     _heroRoster = _rootScroll[pHero];
 
     [self cardBeginCols:1];
-    _heroSearch = [[UITextField alloc] initWithFrame:CGRectMake(10.0, _gridY, w - 44.0, 30.0)];
-    _heroSearch.placeholder = @"  Search heroes...";
-    _heroSearch.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"  Search heroes..."
+    _heroRosterBox = _curBox;
+    _heroSearch = [[UITextField alloc] initWithFrame:CGRectMake(10.0, _gridY, w - 44.0, 32.0)];
+    _heroSearch.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Search heroes"
                                                                         attributes:@{NSForegroundColorAttributeName: PMuted()}];
     _heroSearch.textColor = PIvory(1.0);
     _heroSearch.backgroundColor = PChipOffBg();
@@ -926,31 +1008,74 @@ static NSString* TabSFName(NSString* name) {
     _heroSearch.layer.borderWidth = 1.0;
     _heroSearch.layer.borderColor = PGold(0.24).CGColor;
     _heroSearch.font = [UIFont systemFontOfSize:12.0];
+    _heroSearch.clearButtonMode = UITextFieldViewModeWhileEditing;
+    _heroSearch.returnKeyType = UIReturnKeySearch;
+    _heroSearch.autocorrectionType = UITextAutocorrectionTypeNo;
     _heroSearch.delegate = self;
+
+    UIView* leftPad = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 28.0, 32.0)];
+    UIImageView* mag = [[UIImageView alloc] initWithFrame:CGRectMake(8.0, 9.0, 14.0, 14.0)];
+    mag.contentMode = UIViewContentModeScaleAspectFit;
+    mag.tintColor = PMuted();
+    mag.image = MenuSF(@"magnifyingglass", 12.0);
+    [leftPad addSubview:mag];
+    _heroSearch.leftView = leftPad;
+    _heroSearch.leftViewMode = UITextFieldViewModeAlways;
     [_heroSearch addTarget:self action:@selector(heroSearchChanged:) forControlEvents:UIControlEventEditingChanged];
     [_curBox addSubview:_heroSearch];
-    _gridY += 38.0;
+    _gridY += 40.0;
+    _heroGridStartY = _gridY;
 
-    CGFloat bx = 10.0;
-    CGFloat maxInnerX = w - 34.0;
+    _heroNoResults = [[UILabel alloc] initWithFrame:CGRectMake(10.0, _gridY + 12.0, w - 44.0, 22.0)];
+    _heroNoResults.text = @"No matching heroes";
+    _heroNoResults.textAlignment = NSTextAlignmentCenter;
+    _heroNoResults.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
+    _heroNoResults.textColor = PMuted();
+    _heroNoResults.hidden = YES;
+    [_curBox addSubview:_heroNoResults];
+
+    CGFloat innerW = w - 44.0;
+    int cols = MAX(4, (int)(innerW / 76.0));
+    CGFloat slotW = innerW / (CGFloat)cols;
+    CGFloat tileSz = 54.0;
+    int hIdx = 0;
     for (const auto& h : Poseidon::Features::HeroCatalog()) {
-        if (bx + 92.0 > maxInnerX) { bx = 10.0; _gridY += 34.0; }
-        UIButton* hb = [UIButton buttonWithType:UIButtonTypeSystem];
-        hb.frame = CGRectMake(bx, _gridY, 86.0, 28.0);
+        int col = hIdx % cols;
+        int row = hIdx / cols;
+        CGFloat cx = 10.0 + col * slotW + (slotW - tileSz) * 0.5;
+        CGFloat cy = _heroGridStartY + row * 76.0;
+
+        NSString* hName = [NSString stringWithUTF8String:h.name];
+        UIImage* portrait = PoseidonHeroPortrait(h.heroId, hName);
+
+        UIButton* hb = [UIButton buttonWithType:UIButtonTypeCustom];
+        hb.frame = CGRectMake(cx, cy, tileSz, tileSz);
         hb.tag = h.heroId;
+        hb.accessibilityLabel = hName;
         hb.backgroundColor = PChipOffBg();
-        hb.layer.cornerRadius = 7.0;
+        hb.layer.cornerRadius = 10.0;
+        hb.clipsToBounds = YES;
         hb.layer.borderWidth = 1.0;
-        hb.layer.borderColor = PGold(0.24).CGColor;
-        hb.titleLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightSemibold];
-        [hb setTitle:[NSString stringWithUTF8String:h.name] forState:UIControlStateNormal];
-        [hb setTitleColor:PIvory(0.95) forState:UIControlStateNormal];
+        hb.layer.borderColor = PGold(0.32).CGColor;
+        if (portrait) {
+            [hb setBackgroundImage:portrait forState:UIControlStateNormal];
+        }
         [hb addTarget:self action:@selector(heroPickTapped:) forControlEvents:UIControlEventTouchUpInside];
         [_curBox addSubview:hb];
         [_heroGridButtons addObject:hb];
-        bx += 92.0;
+
+        UILabel* hl = [[UILabel alloc] initWithFrame:CGRectMake(10.0 + col * slotW, cy + tileSz + 2.0, slotW, 14.0)];
+        hl.text = hName;
+        hl.textAlignment = NSTextAlignmentCenter;
+        hl.font = [UIFont systemFontOfSize:9.5 weight:UIFontWeightSemibold];
+        hl.textColor = PIvory(0.92);
+        hl.lineBreakMode = NSLineBreakByTruncatingTail;
+        [_curBox addSubview:hl];
+        [_heroGridLabels addObject:hl];
+        ++hIdx;
     }
-    _gridY += 36.0;
+    int totalRows = (hIdx + cols - 1) / cols;
+    _gridY = _heroGridStartY + totalRows * 76.0 + 4.0;
     [self cardEnd];
     [self finishRootPage:pHero];
 
@@ -980,9 +1105,9 @@ static NSString* TabSFName(NSString* name) {
 
     d = [self beginDrillForPage:pDraft title:@"Who is picking" header:@"Room Info"];
     [self cardBeginCols:1];
-    ZDraftView* dv = [[ZDraftView alloc] initWithFrame:CGRectMake(10.0, _gridY, w - 44.0, 140.0)];
+    ZDraftView* dv = [[ZDraftView alloc] initWithFrame:CGRectMake(10.0, _gridY, w - 44.0, 212.0)];
     [_curBox addSubview:dv];
-    _gridY += 146.0;
+    _gridY += 218.0;
     [self cardEnd];
     [self finishDrillForPage:pDraft index:d];
 
@@ -1101,7 +1226,23 @@ static NSString* TabSFName(NSString* name) {
     [self finishDrillForPage:pSys index:d];
 }
 
-// --- Hero Detail Section Builder ---
+// --- Hero Detail Section Builder (All 14 Zetta Sections) ---
+static BOOL HeroSectionApplies(int secIdx, int heroId) {
+    // Generic sections shown for all heroes: Combo(0), Manual row(1), Combo behaviour(2),
+    // Redirect on release(3), Aimed basic attack(5), Battle spell(7)
+    switch (secIdx) {
+        case 4: return (heroId == 95 || heroId == 105); // 4th skill: Yu Zhong, Beatrix
+        case 6: return (heroId == 63);                  // Selena forms
+        case 8: return (heroId == 75);                  // Kadita - flicker
+        case 9: return (heroId == 115);                 // Xavier - kill steal
+        case 10: return (heroId == 71);                 // Kimmy - auto basic
+        case 11: return (heroId == 84);                 // Ling Auto Blade
+        case 12: return (heroId == 32);                 // Johnson - auto car
+        case 13: return (heroId == 10 || heroId == 63 || heroId == 119); // Franco / Selena / Novaria
+        default: return YES;
+    }
+}
+
 - (void)buildHeroDetailViews:(CGFloat)w {
     Poseidon::Settings& s = Poseidon::Settings::Shared();
 
@@ -1119,41 +1260,51 @@ static NSString* TabSFName(NSString* name) {
     [backToRoster addTarget:self action:@selector(heroBackTapped:) forControlEvents:UIControlEventTouchUpInside];
     [_heroDetailContent addSubview:backToRoster];
 
-    _heroSelNameLbl = [[UILabel alloc] initWithFrame:CGRectMake(14.0, 44.0, w - 28.0, 20.0)];
+    _heroSelBadge = [[UIImageView alloc] initWithFrame:CGRectMake(12.0, 44.0, 46.0, 46.0)];
+    _heroSelBadge.layer.cornerRadius = 9.0;
+    _heroSelBadge.clipsToBounds = YES;
+    _heroSelBadge.layer.borderWidth = 1.0;
+    _heroSelBadge.layer.borderColor = PGold(0.45).CGColor;
+    _heroSelBadge.contentMode = UIViewContentModeScaleAspectFill;
+    [_heroDetailContent addSubview:_heroSelBadge];
+
+    _heroSelNameLbl = [[UILabel alloc] initWithFrame:CGRectMake(66.0, 45.0, w - 80.0, 20.0)];
     _heroSelNameLbl.font = [UIFont boldSystemFontOfSize:15.5];
     _heroSelNameLbl.textColor = PIvory(1.0);
     [_heroDetailContent addSubview:_heroSelNameLbl];
 
-    _heroComboLbl = [[UILabel alloc] initWithFrame:CGRectMake(14.0, 65.0, w - 28.0, 16.0)];
-    _heroComboLbl.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightSemibold];
+    _heroComboLbl = [[UILabel alloc] initWithFrame:CGRectMake(66.0, 66.0, w - 80.0, 26.0)];
+    _heroComboLbl.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
     _heroComboLbl.textColor = PGold(1.0);
+    _heroComboLbl.numberOfLines = 2;
     [_heroDetailContent addSubview:_heroComboLbl];
 
-    // Menu of sections for selected hero
-    _heroSecMenu = [[UIView alloc] initWithFrame:CGRectMake(0, 88.0, w, 260.0)];
+    _heroSecMenu = [[UIView alloc] initWithFrame:CGRectMake(0, 98.0, w, 340.0)];
     [_heroDetailContent addSubview:_heroSecMenu];
 
-    const char* titles[] = {"Combo", "Combo behaviour", "Skillshot auto aim", "Redirect on release", "Hero specials"};
-    const char* icons[] = {"bolt.fill", "slider.horizontal.3", "scope", "arrow.triangle.branch", "sparkles"};
-    _heroSecCount = 5;
+    const char* titles[] = {
+        "Combo", "Manual row", "Combo behaviour", "Redirect on release",
+        "4th skill", "Aimed basic attack", "Selena forms", "Battle spell",
+        "Flicker", "Kill steal", "Auto basic", "Ling blade",
+        "Johnson car", "Auto aim"
+    };
+    const char* icons[] = {
+        "bolt.fill", "square.grid.2x2.fill", "slider.horizontal.3", "arrow.triangle.branch",
+        "4.circle.fill", "scope", "sparkles", "flame.fill",
+        "wand.and.stars", "bolt.circle.fill", "repeat", "hurricane",
+        "car.fill", "target"
+    };
+    _heroSecCount = 14;
 
-    UIView* tileCard = [[UIView alloc] initWithFrame:CGRectMake(12.0, 0.0, w - 24.0, 146.0)];
-    tileCard.backgroundColor = PCardBg();
-    tileCard.layer.cornerRadius = 12.0;
-    tileCard.layer.borderWidth = 1.0;
-    tileCard.layer.borderColor = PGold(0.24).CGColor;
-    [_heroSecMenu addSubview:tileCard];
+    _heroSecMenuCard = [[UIView alloc] initWithFrame:CGRectMake(12.0, 0.0, w - 24.0, 200.0)];
+    _heroSecMenuCard.backgroundColor = PCardBg();
+    _heroSecMenuCard.layer.cornerRadius = 12.0;
+    _heroSecMenuCard.layer.borderWidth = 1.0;
+    _heroSecMenuCard.layer.borderColor = PGold(0.24).CGColor;
+    [_heroSecMenu addSubview:_heroSecMenuCard];
 
-    CGFloat innerW = tileCard.bounds.size.width - 20.0;
-    CGFloat cellW = (innerW - 8.0) * 0.5;
     for (int i = 0; i < _heroSecCount; ++i) {
-        int col = i % 2;
-        int row = i / 2;
-        CGFloat cx = 10.0 + col * (cellW + 8.0);
-        CGFloat cy = 10.0 + row * 42.0;
-
         UIButton* tb = [UIButton buttonWithType:UIButtonTypeCustom];
-        tb.frame = CGRectMake(cx, cy, cellW, 36.0);
         tb.tag = i;
         tb.backgroundColor = PChipOffBg();
         tb.layer.cornerRadius = 9.0;
@@ -1166,26 +1317,28 @@ static NSString* TabSFName(NSString* name) {
         iv.image = MenuSF([NSString stringWithUTF8String:icons[i]], 12.0);
         [tb addSubview:iv];
 
-        UILabel* l = [[UILabel alloc] initWithFrame:CGRectMake(32.0, 0.0, cellW - 54.0, 36.0)];
+        UILabel* l = [[UILabel alloc] initWithFrame:CGRectMake(32.0, 0.0, 140.0, 36.0)];
+        l.tag = 91;
         l.text = [NSString stringWithUTF8String:titles[i]];
-        l.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
+        l.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightSemibold];
         l.textColor = PIvory(0.95);
         [tb addSubview:l];
 
-        UIImageView* ch = [[UIImageView alloc] initWithFrame:CGRectMake(cellW - 22.0, 11.0, 14.0, 14.0)];
+        UIImageView* ch = [[UIImageView alloc] initWithFrame:CGRectMake(10.0, 11.0, 14.0, 14.0)];
+        ch.tag = 92;
         ch.contentMode = UIViewContentModeScaleAspectFit;
         ch.tintColor = PGold(0.75);
         ch.image = MenuSF(@"chevron.right", 11.0);
         [tb addSubview:ch];
 
         [tb addTarget:self action:@selector(heroSecTileTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [tileCard addSubview:tb];
+        [_heroSecMenuCard addSubview:tb];
+        _heroSecTile[i] = tb;
     }
 
-    // Build each of the 5 hero sections cleanly
     for (int i = 0; i < _heroSecCount; ++i) {
         _heroSecTitle[i] = [NSString stringWithUTF8String:titles[i]];
-        UIView* sec = [[UIView alloc] initWithFrame:CGRectMake(0, 88.0, w, 340.0)];
+        UIView* sec = [[UIView alloc] initWithFrame:CGRectMake(0, 98.0, w, 340.0)];
         sec.hidden = YES;
         [_heroDetailContent addSubview:sec];
         _heroSecBox[i] = sec;
@@ -1208,41 +1361,105 @@ static NSString* TabSFName(NSString* name) {
         _buildY = 34.0;
 
         [self cardBeginCols:2];
-        if (i == 0) {
-            [self cardAddChip:@"Enable combo" icon:@"auto" on:s.comboEnabled tag:800 action:@selector(switchChanged:)];
-            [self cardAddChip:@"ULT in combo" icon:@"auto" on:s.ultInCombo tag:803 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Ignore invisible" icon:@"eye" on:s.ignoreInvisible tag:804 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Spell in combo" icon:@"auto" on:s.spellInCombo tag:806 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Arrange button" icon:@"settings" on:s.comboArrange tag:805 action:@selector(comboArrangeToggle:)];
-            [self cardAddSlider:@"Button size" value:s.comboSize min:32.0f max:76.0f fmt:@"%.0f" tag:811 action:@selector(comboSizeChanged:)];
-        } else if (i == 1) {
-            [self cardAddChip:@"Fast combo" icon:@"speed" on:s.fastCombo tag:801 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Hard focus" icon:@"target" on:s.hardFocus tag:802 action:@selector(switchChanged:)];
-            [self cardAddSlider:@"Combo delay" value:s.comboGapMul min:0.3f max:2.0f fmt:@"%.2fx" tag:810 action:@selector(comboGapMulChanged:)];
-        } else if (i == 2) {
-            [self cardAddChip:@"Skillshot auto aim" icon:@"target" on:s.skillshotAimOn tag:500 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Remember dodgers" icon:@"auto" on:s.hookRememberDodgers tag:501 action:@selector(switchChanged:)];
-            [self cardAddSlider:@"Range" value:s.hookRange min:5.0f max:25.0f fmt:@"%.0f" tag:502 action:@selector(hookRangeChanged:)];
-            [self cardAddSlider:@"Projectile speed" value:s.hookSpeed min:5.0f max:35.0f fmt:@"%.0f" tag:503 action:@selector(hookSpeedChanged:)];
-        } else if (i == 3) {
-            [self cardAddChip:@"Skill 1" icon:@"target" on:s.relAimS1 tag:820 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Skill 2" icon:@"target" on:s.relAimS2 tag:821 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Skill 3 / ultimate" icon:@"target" on:s.relAimS3 tag:822 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Ultimate (4th)" icon:@"target" on:s.relAimS4 tag:823 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Basic attack" icon:@"target" on:s.relAimBasic tag:824 action:@selector(switchChanged:)];
-            [self cardAddSlider:@"Redirect range" value:s.relAimRange min:6.0f max:24.0f fmt:@"%.0f" tag:825 action:@selector(relAimRangeChanged:)];
-        } else {
-            [self cardAddChip:@"Fanny cable FAB" icon:@"auto" on:s.crFabOn tag:1100 action:@selector(crFabToggle:)];
-            [self cardAddSlider:@"Cable reach" value:s.fnReach min:5.0f max:18.0f fmt:@"%.1f" tag:1101 action:@selector(fnReachChanged:)];
-            [self cardAddChip:@"Ling blade aim" icon:@"auto" on:s.lingAutoBlade tag:830 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Kimmy auto basic" icon:@"auto" on:s.kimmyAutoBasic tag:831 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Kadita flicker" icon:@"auto" on:s.kaditaFlicker tag:832 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Xavier kill steal" icon:@"target" on:s.xavierKillSteal tag:833 action:@selector(switchChanged:)];
-            [self cardAddChip:@"Johnson auto car" icon:@"speed" on:s.johnsonAutoCar tag:834 action:@selector(switchChanged:)];
+        switch (i) {
+            case 0: // Combo
+                [self cardAddChip:@"Enable combo" icon:@"auto" on:s.comboEnabled tag:800 action:@selector(switchChanged:)];
+                [self cardAddChip:@"Ignore invisible" icon:@"eye" on:s.ignoreInvisible tag:804 action:@selector(switchChanged:)];
+                [self cardAddChip:@"ULT in combo" icon:@"auto" on:s.ultInCombo tag:803 action:@selector(switchChanged:)];
+                [self cardAddSegmented:@[@"Closest", @"Lowest HP", @"Manual"] selected:s.comboLockChoice tag:807 action:@selector(comboLockModeChanged:)];
+                break;
+            case 1: // Manual row
+                [self cardAddChip:@"Arrange button" icon:@"settings" on:s.comboArrange tag:805 action:@selector(comboArrangeToggle:)];
+                [self cardAddSlider:@"Button size" value:s.comboSize min:32.0f max:76.0f fmt:@"%.0f" tag:811 action:@selector(comboSizeChanged:)];
+                [self cardAddSlider:@"Row X" value:s.comboRowX min:0.0f max:800.0f fmt:@"%.0f" tag:812 action:@selector(clRowXChanged:)];
+                [self cardAddSlider:@"Row Y" value:s.comboRowY min:0.0f max:400.0f fmt:@"%.0f" tag:813 action:@selector(clRowYChanged:)];
+                break;
+            case 2: // Combo behaviour
+                [self cardAddChip:@"Fast combo" icon:@"speed" on:s.fastCombo tag:801 action:@selector(switchChanged:)];
+                [self cardAddChip:@"Auto-fire on cast" icon:@"auto" on:s.comboAutoFire tag:808 action:@selector(switchChanged:)];
+                [self cardAddToggleSub:@"Hard focus" sub:@"also set the game's real target, not just the highlight" icon:@"target" on:s.hardFocus tag:802 action:@selector(switchChanged:)];
+                [self cardAddSlider:@"Combo delay" value:s.comboGapMul min:0.3f max:2.0f fmt:@"%.2fx" tag:810 action:@selector(comboGapMulChanged:)];
+                break;
+            case 3: // Redirect on release
+                [self cardAddButton:[NSString stringWithFormat:@"Target: %s", Poseidon::PriorityTitle(s.aimPriority)]
+                               icon:@"scope" filled:YES tag:826 action:@selector(aimbotPriority:)];
+                [self cardAddSlider:@"Range" value:s.relAimRange min:6.0f max:24.0f fmt:@"%.0f" tag:825 action:@selector(relAimRangeChanged:)];
+                [self cardAddChip:@"Skill 1" icon:@"target" on:s.relAimS1 tag:820 action:@selector(switchChanged:)];
+                [self cardAddChip:@"Skill 2" icon:@"target" on:s.relAimS2 tag:821 action:@selector(switchChanged:)];
+                [self cardAddChip:@"Skill 3 / ultimate" icon:@"target" on:s.relAimS3 tag:822 action:@selector(switchChanged:)];
+                break;
+            case 4: // 4th skill
+                [self cardAddChip:@"Ultimate (4th slot)" icon:@"target" on:s.relAimS4 tag:823 action:@selector(switchChanged:)];
+                [self cardAddNote:@"Applies to heroes with an observed 4th active skill button."];
+                break;
+            case 5: // Aimed basic attack
+                [self cardAddChip:@"Basic attack" icon:@"target" on:s.relAimBasic tag:824 action:@selector(switchChanged:)];
+                break;
+            case 6: // Selena forms
+                [self cardAddChip:@"Abyssal skill 1" icon:@"target" on:s.selenaAbyssalS1 tag:840 action:@selector(switchChanged:)];
+                [self cardAddChip:@"Abyssal ultimate" icon:@"target" on:s.selenaAbyssalUlt tag:841 action:@selector(switchChanged:)];
+                [self cardAddNote:@"Abyssal S2 dash is held back for safety."];
+                break;
+            case 7: // Battle spell
+                [self cardAddToggleSub:@"Spell in combo" sub:@"allow battle spell steps in combos" icon:@"auto" on:s.spellInCombo tag:806 action:@selector(switchChanged:)];
+                break;
+            case 8: // Kadita - flicker
+                [self cardAddToggleSub:@"Flicker combo" sub:@"use her second button inside the combo" icon:@"auto" on:s.kaditaFlicker tag:832 action:@selector(switchChanged:)];
+                break;
+            case 9: // Xavier - kill steal
+                [self cardAddToggleSub:@"Kill steal" sub:@"fires ult at lowest HP enemy under 19%, anywhere on map" icon:@"target" on:s.xavierKillSteal tag:833 action:@selector(switchChanged:)];
+                break;
+            case 10: // Kimmy - auto basic
+                [self cardAddToggleSub:@"Auto basic attack" sub:@"Phantom's attack component, cast every 0.30s" icon:@"auto" on:s.kimmyAutoBasic tag:831 action:@selector(switchChanged:)];
+                [self cardAddToggleSub:@"Auto fire nearby" sub:@"only fire while an enemy hero is in reach" icon:@"target" on:s.kimmyAutoFireNearby tag:842 action:@selector(switchChanged:)];
+                break;
+            case 11: // Ling Auto Blade
+                [self cardAddChip:@"Enable Ling Auto Aim at Blade" icon:@"auto" on:s.lingAutoBlade tag:830 action:@selector(switchChanged:)];
+                [self cardAddToggleSub:@"Blade landing ESP" sub:@"marks where the ult blades land" icon:@"eye" on:s.lingBladeEsp tag:843 action:@selector(switchChanged:)];
+                break;
+            case 12: // Johnson - auto car
+                [self cardAddToggleSub:@"Auto Johnson (car)" sub:@"tap an enemy card to ram it, or ROAM / HEAL" icon:@"speed" on:s.johnsonAutoCar tag:834 action:@selector(switchChanged:)];
+                [self cardAddToggleSub:@"Show route line" sub:@"draw the path the car is driving" icon:@"eye" on:s.johnsonShowRoute tag:844 action:@selector(switchChanged:)];
+                break;
+            case 13: // Auto aim (Franco / Selena / Novaria)
+                [self cardAddToggleSub:@"Auto aim" sub:@"Franco hook / Selena arrow - leads the target" icon:@"target" on:s.skillshotAimOn tag:500 action:@selector(switchChanged:)];
+                [self cardAddToggleSub:@"Remember who dodges" sub:@"prefers enemies who do not dodge your hook" icon:@"auto" on:s.hookRememberDodgers tag:501 action:@selector(switchChanged:)];
+                [self cardAddSlider:@"Range" value:s.hookRange min:5.0f max:25.0f fmt:@"%.0f" tag:502 action:@selector(hookRangeChanged:)];
+                [self cardAddSlider:@"Projectile speed" value:s.hookSpeed min:5.0f max:35.0f fmt:@"%.0f" tag:503 action:@selector(hookSpeedChanged:)];
+                break;
         }
         [self cardEnd];
-        sec.frame = CGRectMake(0, 88.0, w, _buildY + 12.0);
+        sec.frame = CGRectMake(0, 98.0, w, _buildY + 12.0);
     }
+}
+
+- (void)relayoutHeroSectionTilesForHero:(int)heroId {
+    CGFloat innerW = _heroSecMenuCard.bounds.size.width - 20.0;
+    CGFloat cellW = (innerW - 8.0) * 0.5;
+    int vis = 0;
+    for (int i = 0; i < _heroSecCount; ++i) {
+        BOOL show = HeroSectionApplies(i, heroId);
+        UIButton* tb = _heroSecTile[i];
+        tb.hidden = !show;
+        if (show) {
+            int col = vis % 2;
+            int row = vis / 2;
+            CGFloat cx = 10.0 + col * (cellW + 8.0);
+            CGFloat cy = 10.0 + row * 42.0;
+            tb.frame = CGRectMake(cx, cy, cellW, 36.0);
+            [tb viewWithTag:91].frame = CGRectMake(32.0, 0.0, cellW - 54.0, 36.0);
+            [tb viewWithTag:92].frame = CGRectMake(cellW - 22.0, 11.0, 14.0, 14.0);
+            ++vis;
+        }
+    }
+    int rows = (vis + 1) / 2;
+    CGFloat cardH = MAX(56.0, rows * 42.0 + 14.0);
+    CGRect cf = _heroSecMenuCard.frame;
+    cf.size.height = cardH;
+    _heroSecMenuCard.frame = cf;
+    CGRect mf = _heroSecMenu.frame;
+    mf.size.height = cardH + 6.0;
+    _heroSecMenu.frame = mf;
 }
 
 - (void)layoutSidebarTabs {
@@ -1431,6 +1648,7 @@ static NSString* TabSFName(NSString* name) {
         case 803: s.ultInCombo = on; break;
         case 804: s.ignoreInvisible = on; break;
         case 806: s.spellInCombo = on; break;
+        case 808: s.comboAutoFire = on; break;
         case 820: s.relAimS1 = on; break;
         case 821: s.relAimS2 = on; break;
         case 822: s.relAimS3 = on; break;
@@ -1441,6 +1659,11 @@ static NSString* TabSFName(NSString* name) {
         case 832: s.kaditaFlicker = on; break;
         case 833: s.xavierKillSteal = on; break;
         case 834: s.johnsonAutoCar = on; break;
+        case 840: s.selenaAbyssalS1 = on; break;
+        case 841: s.selenaAbyssalUlt = on; break;
+        case 842: s.kimmyAutoFireNearby = on; break;
+        case 843: s.lingBladeEsp = on; break;
+        case 844: s.johnsonShowRoute = on; break;
         case 900: s.panicItems = on; break;
         case 1000: s.forceHighFps = on; break;
         case 1001: s.showFpsCounter = on; break;
@@ -1466,14 +1689,58 @@ static NSString* TabSFName(NSString* name) {
     [b setTitle:[NSString stringWithFormat:@"Target: %s", Poseidon::PriorityTitle(s.aimPriority)] forState:UIControlStateNormal];
 }
 
-- (void)cdModeChanged:(UIButton*)b {
+- (void)cdModeChanged:(UISegmentedControl*)seg {
     Poseidon::Settings& s = Poseidon::Settings::Shared();
-    s.cdMode = (s.cdMode == Poseidon::CooldownStyle::IconRing)
+    s.cdMode = (seg.selectedSegmentIndex == 1)
         ? Poseidon::CooldownStyle::TextOnly
         : Poseidon::CooldownStyle::IconRing;
-    [b setTitle:(s.cdMode == Poseidon::CooldownStyle::IconRing) ? @"Style: Icon + ring timer" : @"Style: Cooldown text"
-       forState:UIControlStateNormal];
     s.SaveDefaults();
+}
+
+- (void)boxStyleChanged:(UISegmentedControl*)seg {
+    Poseidon::Settings& s = Poseidon::Settings::Shared();
+    s.enemyBoxStyle = (int)seg.selectedSegmentIndex;
+    _boxPreview.style = s.enemyBoxStyle;
+    [_boxPreview setNeedsDisplay];
+    s.SaveDefaults();
+}
+
+- (void)hpStyleChanged:(UISegmentedControl*)seg {
+    Poseidon::Settings& s = Poseidon::Settings::Shared();
+    s.hpBarStyle = (int)seg.selectedSegmentIndex;
+    _hpPreview.style = s.hpBarStyle;
+    [_hpPreview setNeedsDisplay];
+    s.SaveDefaults();
+}
+
+- (void)nameFontChanged:(UISegmentedControl*)seg {
+    Poseidon::Settings& s = Poseidon::Settings::Shared();
+    s.nameFontStyle = (int)seg.selectedSegmentIndex;
+    _namePreview.style = s.nameFontStyle;
+    [_namePreview setNeedsDisplay];
+    s.SaveDefaults();
+}
+
+- (void)monBoxStyleChanged:(UISegmentedControl*)seg {
+    Poseidon::Settings& s = Poseidon::Settings::Shared();
+    s.monBoxStyle = (int)seg.selectedSegmentIndex;
+    _monBoxPreview.style = s.monBoxStyle;
+    [_monBoxPreview setNeedsDisplay];
+    s.SaveDefaults();
+}
+
+- (void)monHpStyleChanged:(UISegmentedControl*)seg {
+    Poseidon::Settings& s = Poseidon::Settings::Shared();
+    s.monHpStyle = (int)seg.selectedSegmentIndex;
+    _monHpPreview.style = s.monHpStyle;
+    [_monHpPreview setNeedsDisplay];
+    s.SaveDefaults();
+}
+
+- (void)comboLockModeChanged:(UISegmentedControl*)seg {
+    Poseidon::Settings& s = Poseidon::Settings::Shared();
+    s.comboLockChoice = (int)seg.selectedSegmentIndex;
+    s.SaveDefaults(s.currentHeroId);
 }
 
 - (void)updateLblForSlider:(UISlider*)sl prefix:(NSString*)pfx fmt:(NSString*)fmt {
@@ -1485,12 +1752,35 @@ static NSString* TabSFName(NSString* name) {
     Poseidon::Settings::Shared().boxThickness = sl.value;
     _boxPreview.lineW = sl.value;
     [_boxPreview setNeedsDisplay];
+    _monBoxPreview.lineW = sl.value;
+    [_monBoxPreview setNeedsDisplay];
     [self updateLblForSlider:sl prefix:@"Box thickness" fmt:@"%.1f pt"];
 }
-- (void)hpBarHChanged:(UISlider*)sl { Poseidon::Settings::Shared().hpBarH = sl.value; [self updateLblForSlider:sl prefix:@"Bar thickness" fmt:@"%.1f pt"]; }
-- (void)hpBarWChanged:(UISlider*)sl { Poseidon::Settings::Shared().hpBarW = sl.value; [self updateLblForSlider:sl prefix:@"Bar width" fmt:@"%.0f%%"]; }
-- (void)nameSizeChanged:(UISlider*)sl { Poseidon::Settings::Shared().nameFont = sl.value; Poseidon::Settings::Shared().nameSize = sl.value; [self updateLblForSlider:sl prefix:@"Text size" fmt:@"%.0f pt"]; }
-- (void)nameOutlineChanged:(UISlider*)sl { Poseidon::Settings::Shared().nameOutline = sl.value; [self updateLblForSlider:sl prefix:@"Outline thickness" fmt:@"%.1f"]; }
+- (void)hpBarHChanged:(UISlider*)sl {
+    Poseidon::Settings::Shared().hpBarH = sl.value;
+    [_hpPreview setNeedsDisplay];
+    [_monHpPreview setNeedsDisplay];
+    [self updateLblForSlider:sl prefix:@"Bar thickness" fmt:@"%.1f pt"];
+}
+- (void)hpBarWChanged:(UISlider*)sl {
+    Poseidon::Settings::Shared().hpBarW = sl.value;
+    [_hpPreview setNeedsDisplay];
+    [_monHpPreview setNeedsDisplay];
+    [self updateLblForSlider:sl prefix:@"Bar width" fmt:@"%.0f%%"];
+}
+- (void)nameSizeChanged:(UISlider*)sl {
+    Poseidon::Settings::Shared().nameFont = sl.value;
+    Poseidon::Settings::Shared().nameSize = sl.value;
+    [_namePreview setNeedsDisplay];
+    [self updateLblForSlider:sl prefix:@"Text size" fmt:@"%.0f pt"];
+}
+- (void)nameOutlineChanged:(UISlider*)sl {
+    Poseidon::Settings::Shared().nameOutline = sl.value;
+    [_namePreview setNeedsDisplay];
+    [self updateLblForSlider:sl prefix:@"Outline thickness" fmt:@"%.1f"];
+}
+- (void)clRowXChanged:(UISlider*)sl { Poseidon::Settings::Shared().comboRowX = sl.value; [self updateLblForSlider:sl prefix:@"Row X" fmt:@"%.0f"]; }
+- (void)clRowYChanged:(UISlider*)sl { Poseidon::Settings::Shared().comboRowY = sl.value; [self updateLblForSlider:sl prefix:@"Row Y" fmt:@"%.0f"]; }
 - (void)cdListSizeChanged:(UISlider*)sl { Poseidon::Settings::Shared().cdRowSize = sl.value; [self updateLblForSlider:sl prefix:@"Cooldown row size" fmt:@"%.1f pt"]; }
 - (void)droneZoom:(UISlider*)sl { Poseidon::Settings::Shared().droneZoom = sl.value; [self updateLblForSlider:sl prefix:@"Zoom out" fmt:@"%.2fx"]; }
 - (void)heroIconSizeChanged:(UISlider*)sl { Poseidon::Settings::Shared().heroIconSize = sl.value; [self updateLblForSlider:sl prefix:@"Portrait size" fmt:@"%.0f%%"]; }
@@ -1523,8 +1813,8 @@ static NSString* TabSFName(NSString* name) {
 - (void)enemyColorTapped:(UIButton*)b {
     int idx = (b.tag >= 290) ? (int)(b.tag - 290) : (int)(b.tag - 250);
     Poseidon::Settings::Shared().enemyColorIdx = idx;
-    _boxPreview.colorA = idx;
-    [_boxPreview setNeedsDisplay];
+    _boxPreview.colorA = idx; [_boxPreview setNeedsDisplay];
+    _namePreview.colorA = idx; [_namePreview setNeedsDisplay];
     [self refreshSwatchSlot:0 selected:idx];
     [self refreshSwatchSlot:4 selected:idx];
 }
@@ -1532,20 +1822,24 @@ static NSString* TabSFName(NSString* name) {
 - (void)allyColorTapped:(UIButton*)b {
     int idx = (b.tag >= 295) ? (int)(b.tag - 295) : (int)(b.tag - 260);
     Poseidon::Settings::Shared().allyColorIdx = idx;
-    _boxPreview.colorB = idx;
-    [_boxPreview setNeedsDisplay];
+    _boxPreview.colorB = idx; [_boxPreview setNeedsDisplay];
+    _namePreview.colorB = idx; [_namePreview setNeedsDisplay];
     [self refreshSwatchSlot:1 selected:idx];
 }
 
 - (void)monBossColorTapped:(UIButton*)b {
     int idx = (int)(b.tag - 270);
     Poseidon::Settings::Shared().monBossColorIdx = idx;
+    _monBoxPreview.colorA = idx; [_monBoxPreview setNeedsDisplay];
+    _monHpPreview.colorA = idx; [_monHpPreview setNeedsDisplay];
     [self refreshSwatchSlot:2 selected:idx];
 }
 
 - (void)monCampColorTapped:(UIButton*)b {
     int idx = (int)(b.tag - 280);
     Poseidon::Settings::Shared().monCampColorIdx = idx;
+    _monBoxPreview.colorB = idx; [_monBoxPreview setNeedsDisplay];
+    _monHpPreview.colorB = idx; [_monHpPreview setNeedsDisplay];
     [self refreshSwatchSlot:3 selected:idx];
 }
 
@@ -1571,18 +1865,37 @@ static NSString* TabSFName(NSString* name) {
 // --- Heroes Roster & Detail Navigation ---
 - (void)heroSearchChanged:(UITextField*)tf {
     NSString* q = tf.text.lowercaseString;
-    CGFloat maxInnerX = _card.bounds.size.width - 34.0;
-    CGFloat bx = 10.0, by = 48.0;
-    for (UIButton* hb in _heroGridButtons) {
-        NSString* title = [hb titleForState:UIControlStateNormal].lowercaseString;
+    CGFloat innerW = _card.bounds.size.width - 44.0;
+    int cols = MAX(4, (int)(innerW / 76.0));
+    CGFloat slotW = innerW / (CGFloat)cols;
+    CGFloat tileSz = 54.0;
+    int vis = 0;
+    for (int i = 0; i < (int)_heroGridButtons.count; ++i) {
+        UIButton* hb = _heroGridButtons[i];
+        UILabel* hl = _heroGridLabels[i];
+        NSString* title = hb.accessibilityLabel.lowercaseString;
         BOOL hide = (q.length > 0 && ![title containsString:q]);
         hb.hidden = hide;
+        hl.hidden = hide;
         if (!hide) {
-            if (bx + 92.0 > maxInnerX) { bx = 10.0; by += 34.0; }
-            hb.frame = CGRectMake(bx, by, 86.0, 28.0);
-            bx += 92.0;
+            int col = vis % cols;
+            int row = vis / cols;
+            CGFloat cx = 10.0 + col * slotW + (slotW - tileSz) * 0.5;
+            CGFloat cy = _heroGridStartY + row * 76.0;
+            hb.frame = CGRectMake(cx, cy, tileSz, tileSz);
+            hl.frame = CGRectMake(10.0 + col * slotW, cy + tileSz + 2.0, slotW, 14.0);
+            ++vis;
         }
     }
+    _heroNoResults.hidden = (vis > 0);
+    int rows = MAX(1, (vis + cols - 1) / cols);
+    CGFloat boxH = _heroGridStartY + rows * 76.0 + 10.0;
+    CGRect bf = _heroRosterBox.frame;
+    bf.size.height = boxH;
+    _heroRosterBox.frame = bf;
+    CGFloat contentH = MAX(CGRectGetMaxY(_heroRosterBox.frame) + 14.0, _heroRoster.bounds.size.height);
+    _rootContent[3].frame = CGRectMake(0, 0, _card.bounds.size.width, contentH);
+    _heroRoster.contentSize = CGSizeMake(_card.bounds.size.width, contentH);
 }
 
 - (void)syncHeroChips {
@@ -1594,6 +1907,7 @@ static NSString* TabSFName(NSString* name) {
     [_chipByTag[@(804)] setOn:s.ignoreInvisible animated:NO];
     [_chipByTag[@(805)] setOn:s.comboArrange animated:NO];
     [_chipByTag[@(806)] setOn:s.spellInCombo animated:NO];
+    [_chipByTag[@(808)] setOn:s.comboAutoFire animated:NO];
     [_chipByTag[@(820)] setOn:s.relAimS1 animated:NO];
     [_chipByTag[@(821)] setOn:s.relAimS2 animated:NO];
     [_chipByTag[@(822)] setOn:s.relAimS3 animated:NO];
@@ -1605,6 +1919,11 @@ static NSString* TabSFName(NSString* name) {
     [_chipByTag[@(832)] setOn:s.kaditaFlicker animated:NO];
     [_chipByTag[@(833)] setOn:s.xavierKillSteal animated:NO];
     [_chipByTag[@(834)] setOn:s.johnsonAutoCar animated:NO];
+    [_chipByTag[@(840)] setOn:s.selenaAbyssalS1 animated:NO];
+    [_chipByTag[@(841)] setOn:s.selenaAbyssalUlt animated:NO];
+    [_chipByTag[@(842)] setOn:s.kimmyAutoFireNearby animated:NO];
+    [_chipByTag[@(843)] setOn:s.lingBladeEsp animated:NO];
+    [_chipByTag[@(844)] setOn:s.johnsonShowRoute animated:NO];
 }
 
 - (void)heroPickTapped:(UIButton*)b {
@@ -1614,10 +1933,12 @@ static NSString* TabSFName(NSString* name) {
     s.LoadDefaults(s.currentHeroId);
     [self syncHeroChips];
 
-    NSString* hName = [b titleForState:UIControlStateNormal];
+    NSString* hName = b.accessibilityLabel.length ? b.accessibilityLabel : [NSString stringWithFormat:@"Hero %d", s.currentHeroId];
+    _heroSelBadge.image = PoseidonHeroPortrait(s.currentHeroId, hName);
     _heroSelNameLbl.text = hName;
     _heroComboLbl.text = [NSString stringWithFormat:@"Combo: %s",
                           Poseidon::Features::ComboDescriptionForHero(s.currentHeroId)];
+    [self relayoutHeroSectionTilesForHero:s.currentHeroId];
     [self hideAllCardViews];
     _heroDetail.hidden = NO;
     _heroDetail.contentOffset = CGPointZero;
@@ -1640,7 +1961,6 @@ static NSString* TabSFName(NSString* name) {
 }
 
 - (void)heroShowSection:(int)secIdx {
-    _heroSecOpen = secIdx;
     _heroSecMenu.hidden = (secIdx >= 0);
     for (int i = 0; i < _heroSecCount; ++i) {
         _heroSecBox[i].hidden = (i != secIdx);

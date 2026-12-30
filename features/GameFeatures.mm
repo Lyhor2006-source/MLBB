@@ -28,6 +28,20 @@ void Settings::SaveDefaults(int heroIdProfile) {
     saveB(@"hpBars", hpBars);
     saveB(@"distanceText", distanceText);
     saveB(@"espLines", espLines);
+    saveI(@"enemyBoxStyle", enemyBoxStyle);
+    saveI(@"hpBarStyle", hpBarStyle);
+    saveI(@"monBoxStyle", monBoxStyle);
+    saveI(@"monHpStyle", monHpStyle);
+    saveI(@"nameFontStyle", nameFontStyle);
+    saveF(@"boxThickness", boxThickness);
+    saveF(@"hpBarH", hpBarH);
+    saveF(@"hpBarW", hpBarW);
+    saveF(@"nameFont", nameFont);
+    saveF(@"nameOutline", nameOutline);
+    saveI(@"enemyColorIdx", enemyColorIdx);
+    saveI(@"allyColorIdx", allyColorIdx);
+    saveI(@"monBossColorIdx", monBossColorIdx);
+    saveI(@"monCampColorIdx", monCampColorIdx);
     saveB(@"skillCooldowns", skillCooldowns);
     saveI(@"cdMode", (int)cdMode);
     saveF(@"cdRowSize", cdRowSize);
@@ -73,6 +87,20 @@ void Settings::LoadDefaults(int heroIdProfile) {
     loadB(@"hpBars", hpBars);
     loadB(@"distanceText", distanceText);
     loadB(@"espLines", espLines);
+    loadI(@"enemyBoxStyle", enemyBoxStyle);
+    loadI(@"hpBarStyle", hpBarStyle);
+    loadI(@"monBoxStyle", monBoxStyle);
+    loadI(@"monHpStyle", monHpStyle);
+    loadI(@"nameFontStyle", nameFontStyle);
+    loadF(@"boxThickness", boxThickness);
+    loadF(@"hpBarH", hpBarH);
+    loadF(@"hpBarW", hpBarW);
+    loadF(@"nameFont", nameFont);
+    loadF(@"nameOutline", nameOutline);
+    loadI(@"enemyColorIdx", enemyColorIdx);
+    loadI(@"allyColorIdx", allyColorIdx);
+    loadI(@"monBossColorIdx", monBossColorIdx);
+    loadI(@"monCampColorIdx", monCampColorIdx);
     loadB(@"skillCooldowns", skillCooldowns);
     int cdm = (int)cdMode; loadI(@"cdMode", cdm); cdMode = (CooldownStyle)cdm;
     loadF(@"cdRowSize", cdRowSize);
@@ -113,24 +141,53 @@ void Settings::ClearHeroProfile(int heroIdProfile) {
 namespace Features {
 
 const std::vector<HeroCatalogItem>& HeroCatalog() {
-    static const std::vector<HeroCatalogItem> kCatalog = {
-        { 17,  "Fanny",    "Cable Flight / S2 Wall Ray Planner" },
-        { 56,  "Gusion",   "S2 -> S1 -> S1* -> Ult -> S2 -> S1 -> S1*" },
-        { 84,  "Ling",     "Ult -> Blade Catch Auto-Aim" },
-        { 47,  "Lancelot", "S1 Dash -> S2 -> Ult" },
-        { 75,  "Kadita",   "S1 -> S2 -> Flicker* -> Ult" },
-        { 80,  "Guinevere","S2 -> Ult -> S1" },
-        { 115, "Xavier",   "S2 -> S1 -> Ult (Kill Steal <19% HP)" },
-        { 71,  "Kimmy",    "Auto Basic Attack (0.30s component loop)" },
-        { 32,  "Johnson",  "Auto Car Steering (Ram / Roam / Heal)" },
-        { 10,  "Franco",   "Skillshot Hook Predictor" },
-        { 63,  "Selena",   "Elven Arrow / Abyssal Trap Predictor" },
-        { 25,  "Kagura",   "S1 -> S2 -> Ult -> S2 -> S1" },
-        { 120, "Nolan",    "S1 -> S2 -> Basic -> Ult" },
-        { 98,  "Yu Zhong", "S1 -> S3 -> S2 -> Ult (4th)" },
-        { 11,  "Beatrix",  "Custom Weapon Redirect" },
-        { 18,  "Layla",    "Basic Aimbot / Long Range" },
-    };
+    static const std::vector<HeroCatalogItem> kCatalog = [] {
+        static const char* const kNames[] = {
+            "Miya", "Balmond", "Saber", "Alice", "Nana", "Tigreal", "Alucard", "Karina", "Akai", "Franco",
+            "Bane", "Bruno", "Clint", "Rafaela", "Eudora", "Zilong", "Fanny", "Layla", "Minotaur", "Lolita",
+            "Hayabusa", "Freya", "Gord", "Natalia", "Kagura", "Chou", "Sun", "Alpha", "Ruby", "Yi Sun-shin",
+            "Moskov", "Johnson", "Cyclops", "Estes", "Hilda", "Aurora", "Lapu-Lapu", "Vexana", "Roger", "Karrie",
+            "Gatotkaca", "Harley", "Irithel", "Grock", "Argus", "Odette", "Lancelot", "Diggie", "Hylos", "Zhask",
+            "Helcurt", "Pharsa", "Lesley", "Jawhead", "Angela", "Gusion", "Valir", "Martis", "Uranus", "Hanabi",
+            "Chang'e", "Kaja", "Selena", "Aldous", "Claude", "Vale", "Leomord", "Lunox", "Hanzo", "Belerick",
+            "Kimmy", "Thamuz", "Harith", "Minsitthar", "Kadita", "Faramis", "Badang", "Khufra", "Granger", "Guinevere",
+            "Esmeralda", "Terizla", "X.Borg", "Ling", "Dyrroth", "Lylia", "Baxia", "Masha", "Wanwan", "Silvanna",
+            "Cecilion", "Carmilla", "Atlas", "Popol and Kupa", "Yu Zhong", "Luo Yi", "Benedetta", "Khaleed", "Barats", "Brody",
+            "Yve", "Mathilda", "Paquito", "Gloo", "Beatrix", "Phoveus", "Natan", "Aulus", "Aamon", "Valentina",
+            "Edith", "Floryn", "Yin", "Melissa", "Xavier", "Julian", "Fredrinn", "Joy", "Novaria", "Arlott",
+            "Ixia", "Nolan", "Cici", "Chip", "Zhuxin", "Suyou", "Lukas", "Kalea", "Zetian", "Obsidia",
+            "Sora", "Marcel", "Hirara"
+        };
+        auto comboFor = [](int id) -> const char* {
+            switch (id) {
+                case 10:  return "Skillshot Hook Predictor (S1 > Ult > S2)";
+                case 17:  return "Cable Flight / S2 Wall Ray Planner";
+                case 25:  return "S1 > S2 > Ult > S2 > S1";
+                case 32:  return "Auto Car Steering (Ram / Roam / Heal)";
+                case 47:  return "S1 Dash > S2 > Ult";
+                case 56:  return "Tap only: S2 > Ult > S1 | group: Ult > S2 > S1 | ult down: S2 > S1";
+                case 63:  return "Elven Arrow / Abyssal Trap Predictor";
+                case 71:  return "Auto Basic Attack (0.30s component loop)";
+                case 75:  return "S1 > S2 > Flicker* > Ult";
+                case 80:  return "S2 > Ult > S1";
+                case 84:  return "Ult > Blade Catch Auto-Aim";
+                case 95:  return "S1 > S3 > S2 > Ult (4th slot)";
+                case 105: return "Custom Weapon Redirect";
+                case 115: return "S2 > S1 > Ult (Kill Steal <19% HP)";
+                case 119: return "S2 Astral Snipe Auto-Aim";
+                case 122: return "S1 > S2 > Basic > Ult";
+                default:  return "S1 > S2 > Ult > Basic";
+            }
+        };
+        std::vector<HeroCatalogItem> out;
+        int n = (int)(sizeof(kNames) / sizeof(kNames[0]));
+        out.reserve(n);
+        for (int i = 0; i < n; ++i) {
+            int id = i + 1;
+            out.push_back({id, kNames[i], comboFor(id)});
+        }
+        return out;
+    }();
     return kCatalog;
 }
 

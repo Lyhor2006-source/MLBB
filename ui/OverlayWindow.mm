@@ -142,28 +142,28 @@ static UIColor* ZObsidian(CGFloat a) {
     CGContextRef ctx = UIGraphicsGetCurrentContext();
     if (!ctx) return;
 
-    CGRect circle = CGRectInset(rect, 3.0, 3.0);
-    // Warm gold outer glow
+    // Exact Zetta rounded-square floating pill (cornerRadius = 9.0, 1.5pt gold border, glow)
+    CGRect badge = CGRectInset(rect, 7.0, 7.0);
+    UIBezierPath* p = [UIBezierPath bezierPathWithRoundedRect:badge cornerRadius:9.0];
+
     CGContextSaveGState(ctx);
     CGContextSetShadowWithColor(ctx, CGSizeZero, 6.0, [ZGold(0.55) CGColor]);
     [ZObsidian(0.95) setFill];
-    CGContextFillEllipseInRect(ctx, circle);
+    [p fill];
     CGContextRestoreGState(ctx);
 
-    // Metallic gold ring
-    [ZGold(0.88) setStroke];
-    CGContextSetLineWidth(ctx, 1.5);
-    CGContextStrokeEllipseInRect(ctx, circle);
+    [ZGold(0.90) setStroke];
+    p.lineWidth = 1.5;
+    [p stroke];
 
-    // Subtle inner highlight ring
-    [[UIColor colorWithRed:1.0 green:0.941 blue:0.753 alpha:0.24] setStroke];
-    CGContextSetLineWidth(ctx, 0.8);
-    CGContextStrokeEllipseInRect(ctx, CGRectInset(circle, 2.5, 2.5));
+    UIBezierPath* inner = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(badge, 2.5, 2.5) cornerRadius:6.8];
+    [[UIColor colorWithRed:1.0 green:0.941 blue:0.753 alpha:0.22] setStroke];
+    inner.lineWidth = 0.8;
+    [inner stroke];
 
-    // Centered emblem mark (trident / geometric P crest in gold)
     NSDictionary* attrs = @{
         NSFontAttributeName: [UIFont boldSystemFontOfSize:19.0],
-        NSForegroundColorAttributeName: ZGold(1.0)
+        NSForegroundColorAttributeName: [UIColor whiteColor]
     };
     NSString* mark = @"Ψ";
     CGSize sz = [mark sizeWithAttributes:attrs];

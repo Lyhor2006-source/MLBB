@@ -30,7 +30,7 @@
 @end
 
 @interface ZBoxPreview : UIView
-@property (nonatomic, assign) int previewMode; // 0 = Box, 1 = HP, 2 = Name
+@property (nonatomic, assign) int previewMode; // 0 = Hero Box, 1 = HP Bar, 2 = Name Font, 3 = Monster Box, 4 = Monster HP
 @property (nonatomic, assign) int style;
 @property (nonatomic, assign) float lineW;
 @property (nonatomic, assign) int colorA;
@@ -39,3 +39,5 @@
 
 @interface ZDraftView : UIView
 @end
+
+UIImage* PoseidonHeroPortrait(int heroId, NSString* heroName);

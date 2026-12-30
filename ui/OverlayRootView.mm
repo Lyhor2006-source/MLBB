@@ -191,7 +191,39 @@ static void ColorToRGBA(UIColor* col, float& r, float& g, float& b, float& a) {
         }
 
         if ((isTeammate && s.teammateBoxes) || (!isTeammate && s.enemyBoxes)) {
-            [_gpuView frame:bx y:by w:boxW h:boxH t:s.boxThickness r:r g:g b:b a:0.92f];
+            float lw = s.boxThickness;
+            if (s.enemyBoxStyle == 1) { // Corners
+                float cw = boxW * 0.28f, ch = boxH * 0.24f;
+                [_gpuView line:bx y0:by x1:bx + cw y1:by t:lw r:r g:g b:b a:0.95f];
+                [_gpuView line:bx y0:by x1:bx y1:by + ch t:lw r:r g:g b:b a:0.95f];
+                [_gpuView line:bx + boxW - cw y0:by x1:bx + boxW y1:by t:lw r:r g:g b:b a:0.95f];
+                [_gpuView line:bx + boxW y0:by x1:bx + boxW y1:by + ch t:lw r:r g:g b:b a:0.95f];
+                [_gpuView line:bx y0:by + boxH - ch x1:bx y1:by + boxH t:lw r:r g:g b:b a:0.95f];
+                [_gpuView line:bx y0:by + boxH x1:bx + cw y1:by + boxH t:lw r:r g:g b:b a:0.95f];
+                [_gpuView line:bx + boxW - cw y0:by + boxH x1:bx + boxW y1:by + boxH t:lw r:r g:g b:b a:0.95f];
+                [_gpuView line:bx + boxW y0:by + boxH - ch x1:bx + boxW y1:by + boxH t:lw r:r g:g b:b a:0.95f];
+            } else if (s.enemyBoxStyle == 3) { // Filled
+                [_gpuView rect:bx y:by w:boxW h:boxH r:r g:g b:b a:0.20f];
+                [_gpuView frame:bx y:by w:boxW h:boxH t:lw r:r g:g b:b a:0.95f];
+            } else if (s.enemyBoxStyle == 4) { // 3D
+                [_gpuView frame:bx + 4 y:by - 4 w:boxW h:boxH t:lw * 0.7f r:r g:g b:b a:0.55f];
+                [_gpuView line:bx y0:by x1:bx + 4 y1:by - 4 t:lw * 0.7f r:r g:g b:b a:0.55f];
+                [_gpuView line:bx + boxW y0:by x1:bx + boxW + 4 y1:by - 4 t:lw * 0.7f r:r g:g b:b a:0.55f];
+                [_gpuView line:bx y0:by + boxH x1:bx + 4 y1:by + boxH - 4 t:lw * 0.7f r:r g:g b:b a:0.55f];
+                [_gpuView line:bx + boxW y0:by + boxH x1:bx + boxW + 4 y1:by + boxH - 4 t:lw * 0.7f r:r g:g b:b a:0.55f];
+                [_gpuView frame:bx y:by w:boxW h:boxH t:lw r:r g:g b:b a:0.95f];
+            } else if (s.enemyBoxStyle == 5) { // Double
+                [_gpuView frame:bx y:by w:boxW h:boxH t:lw r:r g:g b:b a:0.95f];
+                [_gpuView frame:bx + 2.5f y:by + 2.5f w:boxW - 5.0f h:boxH - 5.0f t:lw * 0.7f r:r g:g b:b a:0.65f];
+            } else if (s.enemyBoxStyle == 7) { // Diamond
+                float mx = bx + boxW * 0.5f, my = by + boxH * 0.5f;
+                [_gpuView line:mx y0:by x1:bx + boxW y1:my t:lw r:r g:g b:b a:0.95f];
+                [_gpuView line:bx + boxW y0:my x1:mx y1:by + boxH t:lw r:r g:g b:b a:0.95f];
+                [_gpuView line:mx y0:by + boxH x1:bx y1:my t:lw r:r g:g b:b a:0.95f];
+                [_gpuView line:bx y0:my x1:mx y1:by t:lw r:r g:g b:b a:0.95f];
+            } else {
+                [_gpuView frame:bx y:by w:boxW h:boxH t:lw r:r g:g b:b a:0.92f];
+            }
         }
 
         if (s.hpBars && p.hpMax > 0) {
@@ -200,8 +232,20 @@ static void ColorToRGBA(UIColor* col, float& r, float& g, float& b, float& a) {
             float bh = std::max(2.5f, s.hpBarH);
             float barX = fx - bw * 0.5f;
             float barY = by - bh - 4.0f;
-            [_gpuView rect:barX - 1 y:barY - 1 w:bw + 2 h:bh + 2 r:0 g:0 b:0 a:0.65f];
-            [_gpuView rect:barX y:barY w:bw * hpPct h:bh r:(1.0f - hpPct) g:hpPct b:0.22f a:0.95f];
+            if (s.hpBarStyle == 2) { // Blocks
+                int segs = 5;
+                float sw = (bw - (segs - 1) * 1.5f) / segs;
+                for (int k = 0; k < segs; ++k) {
+                    bool on = ((k + 1) / (float)segs) <= hpPct + 0.08f;
+                    [_gpuView rect:barX + k * (sw + 1.5f) y:barY w:sw h:bh r:on ? (1.0f - hpPct) : 0.2f g:on ? hpPct : 0.2f b:0.22f a:on ? 0.95f : 0.35f];
+                }
+            } else if (s.hpBarStyle == 6) { // Hollow
+                [_gpuView frame:barX y:barY w:bw h:bh t:1.0f r:(1.0f - hpPct) g:hpPct b:0.22f a:0.95f];
+                [_gpuView rect:barX + 1 y:barY + 1 w:std::max(0.0f, bw * hpPct - 2.0f) h:std::max(1.0f, bh - 2.0f) r:(1.0f - hpPct) g:hpPct b:0.22f a:0.60f];
+            } else {
+                [_gpuView rect:barX - 1 y:barY - 1 w:bw + 2 h:bh + 2 r:0 g:0 b:0 a:0.65f];
+                [_gpuView rect:barX y:barY w:bw * hpPct h:bh r:(1.0f - hpPct) g:hpPct b:0.22f a:0.95f];
+            }
         }
 
         if ((s.heroNames || s.distanceText) && !s.streamerMode) {

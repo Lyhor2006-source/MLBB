@@ -149,6 +149,7 @@ struct Settings {
     int hpBarStyle = 0;
     int monBoxStyle = 0;
     int monHpStyle = 0;
+    int nameFontStyle = 0;
     float boxThickness = 1.5f;
     float hpBarH = 4.0f;
     float hpBarW = 100.0f;
@@ -220,13 +221,17 @@ struct Settings {
     // Hero Combo & Hero-Specific Features
     bool comboEnabled = false;
     bool comboLockMode = true;
+    int comboLockChoice = 0;
     bool ignoreInvisible = true;
     bool ultInCombo = true;
     bool fastCombo = false;
+    bool comboAutoFire = false;
     bool hardFocus = true;
     float comboGapMul = 1.0f;
     bool comboArrange = false;
     float comboSize = 44.0f;
+    float comboRowX = 0.0f;
+    float comboRowY = 0.0f;
     bool relAimS1 = false;
     bool relAimS2 = false;
     bool relAimS3 = false;
