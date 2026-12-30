@@ -231,7 +231,7 @@ fragment half4 ztex_fs_circle(TOut in [[stage_in]], texture2d<half> tex [[textur
 
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef ctx = CGBitmapContextCreate(nullptr, pw, ph, 8, pw * 4, cs,
-                                             kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+                                             (uint32_t)kCGImageAlphaPremultipliedLast | (uint32_t)kCGBitmapByteOrder32Big);
     CGColorSpaceRelease(cs);
     if (!ctx) return nil;
 
@@ -294,7 +294,7 @@ fragment half4 ztex_fs_circle(TOut in [[stage_in]], texture2d<half> tex [[textur
     std::vector<uint8_t> buf(w * h * 4, 0);
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef ctx = CGBitmapContextCreate(buf.data(), w, h, 8, w * 4, cs,
-                                             kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+                                             (uint32_t)kCGImageAlphaPremultipliedLast | (uint32_t)kCGBitmapByteOrder32Big);
     CGColorSpaceRelease(cs);
     if (!ctx) return nil;
     CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), cgImg);
