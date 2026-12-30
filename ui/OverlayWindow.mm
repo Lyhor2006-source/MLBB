@@ -12,10 +12,27 @@ static UIColor* ZObsidian(CGFloat a) {
 @implementation OverlayPassthroughWindow
 - (UIView*)hitTest:(CGPoint)point withEvent:(UIEvent*)event {
     UIView* hit = [super hitTest:point withEvent:event];
-    if (!hit || hit == self.rootViewController.view || hit == self) {
+    if (!hit || hit == self || hit == self.rootViewController.view) {
         return nil;
     }
-    return hit;
+    if ([hit isKindOfClass:[OverlaySecureField class]]) {
+        return nil;
+    }
+    // Only capture touches belonging to the menu panel, floating toggle bubble,
+    // a visible FAB button, or a presented modal controller (e.g. skin browser).
+    UIView* presented = self.rootViewController.presentedViewController.view;
+    for (UIView* v = hit; v; v = v.superview) {
+        NSString* cls = NSStringFromClass([v class]);
+        if ([cls isEqualToString:@"OverlayMenuPanel"] ||
+            [cls isEqualToString:@"OverlayGestureTapView"] ||
+            (presented && v == presented)) {
+            return hit;
+        }
+        if ([v isKindOfClass:[UIButton class]] && [NSStringFromClass([v.superview class]) isEqualToString:@"OverlayRootView"]) {
+            return hit;
+        }
+    }
+    return nil;
 }
 @end
 
@@ -37,6 +54,7 @@ static UIColor* ZObsidian(CGFloat a) {
 - (BOOL)canBecomeFirstResponder { return NO; }
 - (BOOL)becomeFirstResponder { return NO; }
 - (BOOL)canPerformAction:(SEL)action withSender:(id)sender { return NO; }
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer*)gestureRecognizer { return NO; }
 
 - (UIView*)zCanvas {
     if (_zCanvas) return _zCanvas;
@@ -56,7 +74,10 @@ static UIColor* ZObsidian(CGFloat a) {
     UIView* hit = [super hitTest:point withEvent:event];
     UIView* canvas = self.zCanvas;
     if (!hit || hit == self || hit == canvas) return nil;
-    return hit;
+    for (UIView* v = hit; v && v != self; v = v.superview) {
+        if (v == canvas) return hit;
+    }
+    return nil;
 }
 @end
 

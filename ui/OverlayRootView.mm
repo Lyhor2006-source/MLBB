@@ -70,6 +70,7 @@
         _fpsBadge.font = [UIFont monospacedSystemFontOfSize:11.0 weight:UIFontWeightBold];
         _fpsBadge.textAlignment = NSTextAlignmentCenter;
         _fpsBadge.textColor = [UIColor colorWithRed:0.35 green:0.95 blue:0.55 alpha:1.0];
+        _fpsBadge.userInteractionEnabled = NO;
         _fpsBadge.hidden = YES;
         [self addSubview:_fpsBadge];
 
@@ -80,13 +81,24 @@
     return self;
 }
 
+- (UIView*)hitTest:(CGPoint)point withEvent:(UIEvent*)event {
+    for (UIView* sub in self.subviews.reverseObjectEnumerator) {
+        if (sub.hidden || !sub.userInteractionEnabled || sub.alpha <= 0.01) continue;
+        CGPoint pt = [self convertPoint:point toView:sub];
+        UIView* hit = [sub hitTest:pt withEvent:event];
+        if (hit) return hit;
+    }
+    return nil;
+}
+
 - (UIButton*)makeFab:(NSString*)title frame:(CGRect)f action:(SEL)sel drag:(SEL)dragSel {
     UIButton* b = [UIButton buttonWithType:UIButtonTypeCustom];
     b.frame = f;
     b.layer.cornerRadius = f.size.width * 0.5;
-    b.backgroundColor = [UIColor colorWithRed:0.06 green:0.08 blue:0.14 alpha:0.85];
+    b.backgroundColor = [UIColor colorWithRed:0.031 green:0.027 blue:0.059 alpha:0.92];
     b.layer.borderWidth = 1.4;
-    b.layer.borderColor = [UIColor colorWithRed:0.20 green:0.85 blue:1.0 alpha:0.8].CGColor;
+    b.layer.borderColor = [UIColor colorWithRed:0.980 green:0.804 blue:0.392 alpha:0.85].CGColor;
+    [b setTitleColor:[UIColor colorWithRed:0.984 green:0.949 blue:0.970 alpha:1.0] forState:UIControlStateNormal];
     b.titleLabel.font = [UIFont boldSystemFontOfSize:10.0];
     b.titleLabel.numberOfLines = 2;
     b.titleLabel.textAlignment = NSTextAlignmentCenter;

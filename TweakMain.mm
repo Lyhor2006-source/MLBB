@@ -70,11 +70,14 @@ void InstallAllBypasses(uintptr_t selfImageBase, uintptr_t selfImageEnd);
     _window.rootViewController = _vc;
 
     _secureField = [[OverlaySecureField alloc] initWithFrame:bounds];
-    _secureField.secureTextEntry = Poseidon::Settings::Shared().hideFromCapture || Poseidon::Settings::Shared().streamerMode;
+    _secureField.borderStyle = UITextBorderStyleNone;
+    _secureField.secureTextEntry = YES;
     _secureField.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [_vc.view addSubview:_secureField];
+    [_secureField layoutIfNeeded];
 
     UIView* host = _secureField.zCanvas ?: _vc.view;
+    _secureField.secureTextEntry = Poseidon::Settings::Shared().hideFromCapture || Poseidon::Settings::Shared().streamerMode;
     _rootView = [[OverlayRootView alloc] initWithFrame:bounds];
     _rootView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [host addSubview:_rootView];
