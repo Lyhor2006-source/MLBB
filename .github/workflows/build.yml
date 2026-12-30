@@ -7,27 +7,34 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Theos & iOS SDK
+      - name: Install Linux dependencies
         run: |
-          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
-          mkdir -p "$HOME/theos/sdks"
-          SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path)"
-          cp -R "$SDK_PATH" "$HOME/theos/sdks/$(basename "$SDK_PATH")"
+          sudo apt-get update
+          sudo apt-get install -y build-essential fakeroot rsync curl perl zip git libxml2 libtinfo6 xz-utils dpkg
+
+      - name: Setup Theos, LLVM iOS Toolchain & SDK
+        env:
+          THEOS: ${{ runner.temp }}/theos
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/toolchain"
+          curl -sL https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz | tar -xJ -C "$THEOS/toolchain/"
+          "$THEOS/bin/install-sdk" latest
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
 
       - name: Build PoseidonMod (arm64)
-        env:
-          THEOS: ${{ env.HOME }}/theos
         run: |
-          make package THEOS="$HOME/theos" FINALPACKAGE=1 || make THEOS="$HOME/theos"
+          make package THEOS="$THEOS" FINALPACKAGE=1
 
       - name: Collect build artifacts
         run: |
           mkdir -p dist
-          find .theos packages -maxdepth 4 -type f \( -name "*.deb" -o -name "*.dylib" \) -exec cp {} dist/ \; || true
+          find .theos packages -maxdepth 5 -type f \( -name "*.deb" -o -name "*.dylib" \) -exec cp {} dist/ \;
           ls -la dist
 
       - name: Upload PoseidonMod build
